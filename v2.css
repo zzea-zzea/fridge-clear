@@ -23,7 +23,7 @@
 .row-action[aria-pressed="true"][data-to="room"] span{background:var(--c-room-bg);color:var(--c-room-fg)}
 .row-action[data-act="row-used"] span{background:var(--c-fresh-bg);color:var(--c-fresh-fg)}
 .row-action[data-act="row-waste"] span{background:var(--c-over-bg);color:var(--c-over-fg)}
-.toast-undo{margin-inline-start:8px;text-decoration:underline;color:inherit;cursor:pointer;background:none;border:0;font:inherit}
+.toast-undo{pointer-events:auto;margin-inline-start:8px;text-decoration:underline;color:inherit;cursor:pointer;background:none;border:0;font:inherit}
 #settingsBody{padding-bottom:20px}
 .setting-profile,.setting-detail{border:1px solid var(--c-line);border-radius:12px;background:var(--c-surface);padding:14px}
 .setting-profile{display:flex;align-items:center;justify-content:space-between;gap:10px}
