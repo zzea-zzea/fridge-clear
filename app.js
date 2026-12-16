@@ -27,13 +27,12 @@
     nonfood: '비식재료'
   };
   var SORTS = ['exp', 'recent', 'name', 'price'];
-  var TABS = ['fridge', 'rec', 'shop'];
+  var TABS = ['fridge', 'rec', 'shop', 'settings'];
   var STATUS_USED = 'used';
   var STATUS_DISCARDED = 'discarded';
   var BACKUP_KEY = 'naengteol_backup_v1';
   var IMPORT_BACKUP_KEY = 'naengteol_backup_import';
   var MIGRATION_FLAG = 'naengteol_migrated_v2';
-  var PHOTO_DRAFT_KEY = 'naengteol_photo_draft';
   var REC_PAGE = 10;
 
   var NONFOOD_RE = /(약|정$|캡슐|시럽|판피린|드링크|숙취|해소|비타민|영양제|연고|밴드|마스크|세제|휴지|물티슈|생활용품|건전지|화장품|치약|칫솔)/;
@@ -251,7 +250,7 @@
     if (ent) return true;
     return !NONFOOD_RE.test(String(name || ''));
   }
-  function isFoodOf(it) { return it && it.isFood === false ? false : true; }
+  function isFoodOf(it) { return it && (it.isFood === false || (it.origin === 'photo-ai' && it.isFood !== true)) ? false : true; }
   function isDiscarded(it) { return !!it && (it.status === STATUS_DISCARDED || it.status === 'wasted'); }
   function isResolved(it) { return !!it && (it.status === STATUS_USED || isDiscarded(it)); }
   function dbDays(ent, place) {
@@ -298,7 +297,7 @@
     if (d === null) return { status: 'invalid', diff: null };
     if (d < 0) return { status: 'expired', diff: d };
     if (d === 0) return { status: 'today', diff: 0 };
-    if (d <= 7) return { status: 'soon', diff: d };
+    if (d <= (Number(prefs && prefs.soon) || 7)) return { status: 'soon', diff: d };
     return { status: 'ok', diff: d };
   }
   function expiryLabel(it) {
@@ -388,7 +387,9 @@
   }
   function artOf(it) {
     var ent = entOf(it);
-    return ART[(ent && ent.cat) || 'etc'] || ART.etc;
+    var exact = {'두부':'tofu','계란':'egg','달걀':'egg','대파':'green','양파':'root','토마토':'veg','우유':'dairy','배추김치':'kimchi'};
+    var art = ent && Object.hasOwn(exact,ent.key) ? exact[ent.key] : null;
+    return art ? ART[art] : 'images/ingredient-placeholder.svg';
   }
 
   /* ───────── 화면 상태 ───────── */
@@ -414,7 +415,7 @@
     qtyTouched: false, unitTouched: false, placeTouched: false, catTouched: false,
     manualExpiry: false, photoUrls: []
   };
-  var useStateId = null;
+  var useStateId = null, useAction = STATUS_USED;
   var placeState = { id: null, place: 'fridge' };
   var toastTimer = null;
   var sheetTimers = {};
@@ -485,7 +486,7 @@
     for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) it[k] = o[k];
     it.ingredientName = o.ingredientName || (ent ? ent.key : (o.dbKey || null));
     it.category = CATS.indexOf(o.category) >= 0 ? o.category : groupOf(o);
-    if (typeof o.isFood !== 'boolean') it.isFood = guessIsFood(o.name, ent);
+    if (typeof o.isFood !== 'boolean' && o.origin !== 'photo-ai') it.isFood = guessIsFood(o.name, ent);
     it.initialQty = Number(o.initialQty) > 0 ? Number(o.initialQty) : qty;
     it.qty = qty;
     it.remainingQty = qty;
@@ -625,6 +626,7 @@
     document.getElementById('sumOverNum').textContent = c.over;
     document.getElementById('sumSoonNum').textContent = c.soon;
     document.getElementById('sumFreshNum').textContent = c.fresh;
+    document.getElementById('summaryUnknown').textContent = '전체 보유 ' + c.own + '건 · 소비기한 미등록 ' + (c.own - c.over - c.soon - c.fresh) + '건';
     Array.prototype.forEach.call(document.querySelectorAll('#summary .sum-card'), function (b) {
       var on = b.getAttribute('data-exp') === state.exp;
       b.classList.toggle('is-on', on);
@@ -711,7 +713,7 @@
     var dateBits = ['구매 ' + fmtMD(it.boughtAt || '')];
     if (info.status === 'none' || info.status === 'invalid') {
       dateBits.push('기한 ' + (info.status === 'invalid' ? '날짜 확인' : '미등록'));
-      if (parseISO(it.estimatedExpiresAt)) dateBits.push('예상 ~' + fmtMD(it.estimatedExpiresAt));
+      if (prefs.showEst !== false && parseISO(it.estimatedExpiresAt)) dateBits.push('예상 ~' + fmtMD(it.estimatedExpiresAt));
     } else {
       dateBits.push('기한 ' + fmtMD(it.expiresAt));
     }
@@ -726,12 +728,12 @@
       + '<div class="card-tags">'
       + '<span class="tag tag-place" data-place="' + esc(it.place) + '">' + (PLACE[it.place] || PLACE.fridge) + '</span>'
       + '<span class="tag tag-cat">' + esc(GROUP_LABEL[categoryOf(it)] || '기타') + '</span>'
-      + (isFoodOf(it) ? '' : '<span class="tag tag-nonfood">비식재료</span>')
+      + (isFoodOf(it) ? '' : '<span class="tag tag-nonfood">' + (it.origin === 'photo-ai' && it.isFood === null ? '식재료 여부 미확인' : '비식재료') + '</span>')
       + '<span class="tag tag-state ' + expiryClass(it) + '">' + expiryLabel(it) + '</span>'
       + '</div>'
       + '<p class="card-dates">' + esc(dateBits.join(' · ')) + '</p>'
       + (it.memo ? '<p class="card-memo">' + esc(it.memo) + '</p>' : '')
-      + '</div></div></article>';
+      + '</div></div>' + rowControls(it) + '</article>';
   }
   var EMPTY_COPY = {
     all: { title: '냉장고가 비어 있어요', desc: '재료를 추가하면 임박 재료와 오늘의 추천을 챙겨 드려요.' },
@@ -742,7 +744,7 @@
     var listEl = document.getElementById('fridgeList');
     var emptyEl = document.getElementById('fridgeEmpty');
     var items = getFridgeList();
-    document.getElementById('listCount').textContent = items.length + '개';
+    document.getElementById('listCount').textContent = items.length + '개 조회';
     if (items.length) {
       emptyEl.hidden = true;
       listEl.innerHTML = items.map(cardHTML).join('');
@@ -825,7 +827,10 @@
     it.updatedAt = Date.now();
     if (st === 'active') {
       delete it.resolvedAt;
-      if (!(Number(it.qty) > 0)) syncQty(it, 1);
+      if (!(Number(it.qty) > 0)) {
+        var last = Array.isArray(it.stockEvents) ? it.stockEvents.pop() : null;
+        syncQty(it, last && Number(last.qty)>0 ? Number(last.qty) : 1);
+      }
       if (!it.unit) it.unit = '개';
     } else {
       it.resolvedAt = new Date().toISOString();
@@ -844,27 +849,29 @@
     document.getElementById('menuThumb').innerHTML = photoTag(artOf(it), 'menu-img');
     document.getElementById('menuName').textContent = it.name;
     document.getElementById('menuMeta').textContent = (PLACE[it.place] || '냉장') + ' · ' + itemQty(it) + itemUnit(it) + (isFoodOf(it) ? '' : ' · 비식재료');
-    document.getElementById('menuPartialTail').textContent = '현재 ' + itemQty(it) + itemUnit(it);
-    document.getElementById('menuPlaceTail').textContent = PLACE[it.place] || '냉장';
     openSheet('menuScrim');
   }
 
   /* ───────── 일부 사용 ───────── */
-  function openUseSheet(id) {
+  function openUseSheet(id, kind) {
     var it = findItem(id);
     if (!it) return;
     useStateId = id;
+    useAction = kind === STATUS_DISCARDED ? STATUS_DISCARDED : STATUS_USED;
+    document.getElementById('useTitle').textContent = useAction === STATUS_DISCARDED ? '폐기 수량' : '일부 사용';
+    document.getElementById('useAll').hidden = useAction !== STATUS_DISCARDED;
     var qty = itemQty(it);
     document.getElementById('useName').textContent = it.name + ' · 현재 ' + qty + itemUnit(it);
     var inp = document.getElementById('useQty');
-    inp.value = 1; inp.max = qty;
+    inp.value = Math.min(1,qty); inp.max = qty; inp.min = '0.01'; inp.step = 'any';
     document.getElementById('useUnit').textContent = itemUnit(it);
     updateUseHint();
     openSheet('useScrim');
   }
   function useAmount() {
     var it = findItem(useStateId);
-    return clampNum(document.getElementById('useQty').value, 1, it ? itemQty(it) : 1);
+    var value = Number(document.getElementById('useQty').value);
+    return it && isFinite(value) && value >= 0.01 && value <= itemQty(it) ? value : NaN;
   }
   function updateUseHint() {
     var it = findItem(useStateId);
@@ -874,16 +881,15 @@
     var left = Math.round((qty - use) * 100) / 100;
     var hint = document.getElementById('useHint');
     var submit = document.getElementById('useSubmit');
-    if (left <= 0) {
-      hint.textContent = '전부 사용해서 사용 완료로 기록돼요.';
-      hint.className = 'hint warn';
-      submit.textContent = '사용 완료로 기록';
-    } else {
-      hint.textContent = '사용 후 ' + left + itemUnit(it) + '가 남아요.';
-      hint.className = 'hint';
-      submit.textContent = '사용 처리';
-    }
-    document.getElementById('useMinus').disabled = use <= 1;
+    var waste = useAction === STATUS_DISCARDED;
+    hint.textContent = !isFinite(use) ? '0보다 크고 보유량 이하인 수량을 넣어 주세요.' :
+      (left <= 0 ? (waste ? '전부 폐기로 기록돼요.' : '사용 완료로 기록돼요.') :
+      (waste ? '폐기 후 ' : '사용 후 ') + left + itemUnit(it) + '가 남아요.');
+    if (!waste && urgencyOf(it) === 'over') hint.textContent += ' 소비기한이 지난 재료예요. 섭취를 권장하지 않아요.';
+    hint.className = 'hint' + (!isFinite(use) || urgencyOf(it) === 'over' ? ' warn' : '');
+    submit.textContent = waste ? '폐기 확인' : '사용 기록';
+    submit.disabled = !isFinite(use);
+    document.getElementById('useMinus').disabled = !isFinite(use) || use <= 0.01;
     document.getElementById('usePlus').disabled = use >= qty;
   }
   function submitUse() {
@@ -892,20 +898,23 @@
     var qty = itemQty(it);
     var use = useAmount();
     if (!(use > 0) || use > qty) { toast('보유 수량보다 많이 사용할 수 없어요'); return; }
+    var waste = useAction === STATUS_DISCARDED;
+    if (waste && !confirm('‘' + it.name + '’ ' + use + itemUnit(it) + '를 폐기로 기록할까요?')) return;
     var left = Math.round((qty - use) * 100) / 100;
-    var nm = it.name, unit = itemUnit(it);
-    it.unit = sanitizeUnit(unit);
-    syncQty(it, left);
-    it.updatedAt = Date.now();
-    if (left <= 0) {
-      it.status = STATUS_USED;
-      it.resolvedAt = new Date().toISOString();
-      state.selection.delete(it.id);
-    }
+    recordStock(it, waste ? STATUS_DISCARDED : STATUS_USED, use, left);
+    closeSheet('useScrim'); renderAll();
+    toast(left > 0 ? '처리했어요 · ' + left + itemUnit(it) + ' 남았어요' : (waste ? '폐기로 기록했어요' : '사용 완료로 기록했어요'));
+
+  }
+
+  function recordStock(it, kind, amount, left) {
+    var events = Array.isArray(it.stockEvents) ? it.stockEvents : [];
+    events.push({ id:newId('stock'), kind:kind, qty:amount, unit:itemUnit(it), at:Date.now(),
+      loss:kind === STATUS_DISCARDED && Number(it.price)>0 && Number(it.initialQty)>0 ? Math.round(Number(it.price)*amount/Number(it.initialQty)) : null });
+    it.stockEvents = events.slice(-60);
+    syncQty(it,left); it.updatedAt=Date.now();
+    if (left <= 0) { it.status=kind; it.resolvedAt=new Date().toISOString(); state.selection.delete(it.id); }
     saveItem(it);
-    closeSheet('useScrim');
-    renderAll();
-    toast(left <= 0 ? '‘' + nm + '’ 사용 완료로 기록했어요' : '‘' + nm + '’ ' + use + unit + ' 사용 · ' + left + unit + ' 남았어요');
   }
 
   /* ───────── 보관 위치 변경 (소비기한은 그대로) ───────── */
@@ -1794,15 +1803,21 @@
     var used = 0, discarded = 0, loss = 0, lossPriced = 0, lossUnpriced = 0;
     var purchase = 0, purchasePriced = 0, purchaseUnpriced = 0;
     state.items.forEach(function (it) {
-      if (!isFoodOf(it)) return;
+      if (!isFoodOf(it) || it.status === 'deleted') return;
+      var newEvents = Array.isArray(it.stockEvents) ? it.stockEvents : [];
+      newEvents.forEach(function (ev) {
+        if (ev.at < b.start || ev.at >= b.end || ev.kind !== STATUS_DISCARDED) return;
+        if (ev.loss !== null && Number.isFinite(ev.loss)) { loss += ev.loss; lossPriced++; } else lossUnpriced++;
+      });
       if (isResolved(it)) {
         var t = Date.parse(it.resolvedAt || '');
         if (!isNaN(t) && t >= b.start && t < b.end) {
           if (it.status === STATUS_USED) used++;
           else {
             discarded++;
-            if (Number(it.price) > 0) { loss += Number(it.price); lossPriced++; }
-            else lossUnpriced++;
+            if (!newEvents.some(function (ev) { return ev.kind === STATUS_DISCARDED && Math.abs(ev.at-t) < 5000; })) {
+              if (Number(it.price) > 0) { loss += Number(it.price); lossPriced++; } else lossUnpriced++;
+            }
           }
         }
       }
@@ -1933,7 +1948,7 @@
     document.getElementById('panelPhoto').hidden = !photo;
     document.getElementById('addSubmit').hidden = photo;
     document.getElementById('photoSubmit').hidden = !photo;
-    if (photo) loadPhotoDraft();
+    if (photo) checkPhotoApi();
   }
   function updateAddPlaceUI() {
     Array.prototype.forEach.call(document.querySelectorAll('#addPlace button'), function (b) {
@@ -2054,10 +2069,6 @@
     document.getElementById('dateWarn').hidden = true;
     document.getElementById('panelMore').hidden = true;
     document.getElementById('moreToggle').setAttribute('aria-expanded', 'false');
-    ['rvName', 'rvQty', 'rvUnit', 'rvExpiry', 'rvPrice'].forEach(function (id) { document.getElementById(id).value = ''; });
-    document.getElementById('rvHint').className = 'hint';
-    document.getElementById('rvHint').textContent = '사진에서 읽지 못한 값은 비워 두세요. 비워 두면 미등록으로 저장돼요.';
-    document.getElementById('photoExternal').hidden = !EXTERNAL_WEB;
     resetPhotoFiles();
     updateAddPlaceUI();
     updateAddCat();
@@ -2078,12 +2089,13 @@
     addState.db = entOf(it);
     addState.place = PLACE[it.place] ? it.place : 'fridge';
     addState.cat = isFoodOf(it) ? categoryOf(it) : 'nonfood';
-    addState.qtyTouched = addState.unitTouched = addState.placeTouched = addState.catTouched = true;
+    addState.qtyTouched = addState.unitTouched = addState.placeTouched = true;
+    addState.catTouched = it.origin !== 'photo-ai';
     addState.manualExpiry = true;
     document.getElementById('addName').value = it.name || '';
     document.getElementById('addQty').value = String(itemQty(it));
     document.getElementById('addUnit').value = itemUnit(it);
-    document.getElementById('addBought').value = it.boughtAt || TODAY_ISO;
+    document.getElementById('addBought').value = (it.origin === 'photo-ai' ? it.boughtAt || '' : it.boughtAt || TODAY_ISO);
     document.getElementById('addExpiry').value = parseISO(it.expiresAt) ? it.expiresAt : '';
     var priceNum = Number(it.price);
     document.getElementById('addPrice').value = (Number(it.price) > 0) ? priceNum.toLocaleString('ko-KR') : '';
@@ -2105,8 +2117,9 @@
     var parsed = splitName(rawName);
     var name = parsed ? parsed.name : rawName;
     var db = addState.db || resolveIng(name);
-    var bought = document.getElementById('addBought').value || TODAY_ISO;
-    if (!parseISO(bought)) bought = TODAY_ISO;
+    var editingPhoto = addState.mode === 'edit' && findItem(addState.editId)?.origin === 'photo-ai';
+    var bought = document.getElementById('addBought').value;
+    if (!parseISO(bought)) bought = editingPhoto ? '' : TODAY_ISO;
     var expEl = document.getElementById('addExpiry');
     var exp = expEl.value && parseISO(expEl.value) ? expEl.value : '';
     var price = parsePrice(document.getElementById('addPrice').value);
@@ -2124,7 +2137,7 @@
       cur.dbKey = db ? db.key : null;
       cur.ingredientName = db ? db.key : (cur.ingredientName || null);
       cur.category = category;
-      cur.isFood = !isNonFood;
+      cur.isFood = editingPhoto && cur.isFood === null && !addState.catTouched ? null : !isNonFood;
       cur.place = addState.place;
       cur.boughtAt = bought;
       cur.expiresAt = exp;
@@ -2156,111 +2169,281 @@
     toast('‘' + name + '’ ' + (PLACE[it.place] || '냉장') + '에 추가했어요 · ' + (exp ? '기한 ' + fmtMD(exp) : '기한 미등록'));
   }
 
-  /* ───────── 사진 등록 ───────── */
+  /* Photo batches stay in memory until confirmed. No AI response means no draft. */
+  var photo = { files: [], token: '', ready: false, busy: false, version: 0, checked: false };
+  var photoLabels = {
+    name:'제품명', brand:'브랜드', ingredient:'일반 식재료명', quantity:'수량', unit:'단위', package_size:'개별 중량·용량', pack_count:'포장 수량',
+    expires:'실제 소비기한', manufactured:'제조일자', category:'카테고리', suggested_place:'보관 위치 (AI 추천)', price:'구매 가격 (원)', purchased:'구매일', food_type:'식재료 여부'
+  };
+  function photoEl(id) { return document.getElementById(id); }
+  function photoEndpoint() {
+    var declared = document.querySelector('meta[name="analysis-api"]').content.trim();
+    if (!declared && (!/^https?:$/.test(location.protocol) || /(^|\.)github\.io$/.test(location.hostname))) return null;
+    var endpoint;
+    try { endpoint = new URL(declared || '/api/analyze', location.href); } catch (e) { return null; }
+    if (endpoint.protocol !== 'https:' && !(endpoint.origin === location.origin && /^(localhost|127\.0\.0\.1)$/.test(endpoint.hostname))) return null;
+    return endpoint.href;
+  }
+  function photoControls() {
+    ['photoFile','photoCamera','photoExtra'].forEach(function (id) { photoEl(id).disabled = !photo.ready || photo.busy; });
+    photoEl('photoExtraLabel').hidden = !photo.files.length;
+    photoEl('photoSubmit').disabled = photo.busy || !photoEl('photoResults').querySelector('.photo-item');
+  }
   function resetPhotoFiles() {
-    addState.photoUrls.forEach(function (u) { try { URL.revokeObjectURL(u); } catch (e) {} });
-    addState.photoUrls = [];
-    document.getElementById('photoStrip').innerHTML = '';
-    document.getElementById('photoStrip').hidden = true;
-    document.getElementById('photoCount').textContent = '';
-    try { document.getElementById('photoFile').value = ''; } catch (e) {}
+    photo.version++; photo.files = []; photo.busy = false;
+    if (photo.controller) photo.controller.abort();
+    photoEl('photoResults').replaceChildren();
+    photoEl('photoCount').textContent = '';
+    ['photoFile','photoCamera','photoExtra'].forEach(function (id) { photoEl(id).value = ''; });
+    photoControls();
   }
-  function onPhotoPick(e) {
-    var files = Array.prototype.slice.call(e.target.files || []);
-    resetPhotoFiles();
-    if (!files.length) return;
-    var strip = document.getElementById('photoStrip');
-    files.slice(0, 6).forEach(function (f) {
-      var url = null;
-      try { url = URL.createObjectURL(f); } catch (err) {}
-      if (!url) return;
-      addState.photoUrls.push(url);
-      var d = document.createElement('div');
-      d.className = 'photo-thumb';
-      var img = document.createElement('img');
-      img.src = url; img.alt = ''; img.decoding = 'async';
-      d.appendChild(img);
-      strip.appendChild(d);
+  function photoHeaders(base) { return Object.assign({}, base, photo.token ? { Authorization: 'Bearer ' + photo.token } : {}); }
+  async function checkPhotoApi(retry) {
+    var url = photoEndpoint();
+    if (!url) { photo.ready = false; photoEl('photoCount').textContent = '아직 이 배포에 사진 분석 서버가 연결되지 않았어요. 직접 등록은 사용할 수 있어요.'; photoControls(); return; }
+    if (!retry && photo.ready) { photoEl('photoCount').textContent = photo.files.length ? photoEl('photoCount').textContent : '사진을 선택해 주세요.'; return; }
+    if (photo.checking) return;
+    photo.checking = true;
+    try {
+      var response = await fetch(url, { headers:photoHeaders(), cache:'no-store', redirect:'error', signal:AbortSignal.timeout(6000) });
+      var result = await response.json();
+      photoEl('photoAuth').hidden = !result.requiresToken;
+      photo.ready = response.ok && result.configured === true && result.authorized !== false;
+      photoEl('photoCount').textContent = photo.ready ? '사진을 선택해 주세요.' : result.requiresToken && result.configured ? '분석 서버에 연결하려면 접근 토큰이 필요해요.' : '서버에 AI 모델 키가 설정되면 사진을 분석할 수 있어요.';
+    } catch (e) {
+      photo.ready = false; photoEl('photoCount').textContent = '사진 분석 서버에 연결할 수 없어요.';
+    } finally { photoControls(); photo.checking = false; }
+  }
+  function readPhoto(file) {
+    return new Promise(function (resolve, reject) {
+      var reader = new FileReader();
+      reader.onload = function () { resolve(reader.result); };
+      reader.onerror = function () { reject(new Error('사진 파일을 읽을 수 없어요.')); };
+      reader.readAsDataURL(file);
     });
-    strip.hidden = addState.photoUrls.length === 0;
-    document.getElementById('photoCount').textContent = addState.photoUrls.length + '장 선택됨 · 채팅으로 보내면 인식돼요';
   }
-  function loadPhotoDraft() {
-    var raw = LS.get(PHOTO_DRAFT_KEY, '');
-    if (!raw) return;
-    var o = null;
-    try { o = JSON.parse(raw); } catch (e) { return; }
-    if (Array.isArray(o)) o = o[0];
-    if (!o || typeof o !== 'object') return;
-    if (o.name) document.getElementById('rvName').value = String(o.name);
-    if (o.qty) document.getElementById('rvQty').value = String(o.qty);
-    if (o.unit) document.getElementById('rvUnit').value = String(o.unit);
-    if (o.expiresAt && parseISO(o.expiresAt)) document.getElementById('rvExpiry').value = String(o.expiresAt);
-    if (o.price) document.getElementById('rvPrice').value = String(o.price);
-    var hint = document.getElementById('rvHint');
-    hint.className = 'hint ok';
-    hint.textContent = '채팅에서 인식한 내용을 불러왔어요. 읽지 못한 값은 비어 있으니 확인해 주세요.';
+  async function analyzePhotoFiles(files, extra) {
+    if (!photo.ready || photo.busy) return;
+    var candidate = extra ? photo.files.concat(files) : files;
+    if (candidate.length > 6 || candidate.reduce(function (n,f) { return n + f.size; },0) > 10*1024*1024 ||
+        candidate.some(function (f) { return f.size > 4*1024*1024 || !/^image\/(jpeg|png|webp)$/.test(f.type); })) {
+      photoEl('photoCount').textContent = 'JPEG·PNG·WebP 사진만 선택해 주세요. 최대 6장, 장당 4MB, 전체 10MB예요.'; return;
+    }
+    if (photoEl('photoResults').querySelector('.photo-item') &&
+        !confirm('새로 분석하면 편집한 인식 결과를 바꿔요. 계속할까요?')) return;
+    var run = ++photo.version;
+    photo.controller = new AbortController(); photo.busy = true; photoControls();
+    photoEl('photoCount').textContent = candidate.length + '장 분석 중…';
+    var timer = setTimeout(function () { if (run === photo.version) photo.controller.abort(); }, 48000);
+    try {
+      var images = await Promise.all(candidate.map(readPhoto));
+      if (run !== photo.version) return;
+      var response = await fetch(photoEndpoint(), {method:'POST', headers:photoHeaders({'Content-Type':'application/json'}), cache:'no-store', redirect:'error', body:JSON.stringify({images:images}), signal:photo.controller.signal});
+      var result = await response.json();
+      if (run !== photo.version) return;
+      if (!response.ok || !Array.isArray(result.products)) throw new Error(result.error || '사진 분석에 실패했어요.');
+      if (result.products.length) {
+        photo.files = candidate;
+        renderPhotoResults(result.products.slice(0,30));
+        photoEl('photoCount').textContent = result.products.length + '개 제품을 찾았어요. 표시된 정보를 확인해 주세요.';
+      } else {
+        photo.files = photo.files.length ? photo.files : candidate;
+        photoEl('photoCount').textContent = '읽을 수 있는 제품이 없어요. 포장 정면이나 소비기한을 더 가까이 찍어 주세요.';
+      }
+    } catch (err) {
+      if (run === photo.version) photoEl('photoCount').textContent = err.name === 'AbortError' ? '분석 시간이 초과됐어요. 사진 수를 줄여 다시 시도해 주세요.' : (err.message || '사진 분석에 실패했어요.');
+    } finally { clearTimeout(timer); if (run === photo.version) { photo.busy = false; photoControls(); } }
   }
-  function submitPhoto() {
-    var nameEl = document.getElementById('rvName');
-    var rawName = nameEl.value.trim();
-    if (!rawName) { nameEl.classList.add('err'); toast('제품명을 확인해 주세요'); return; }
-    nameEl.classList.remove('err');
-    var parsed = splitName(rawName);
-    var name = parsed ? parsed.name : rawName;
-    var qtyRaw = document.getElementById('rvQty').value;
-    var unitRaw = document.getElementById('rvUnit').value;
-    var qty = (parsed && !qtyRaw) ? parsed.qty : clampNum(qtyRaw || 1, 0.01, 100000);
-    var unit = sanitizeUnit(unitRaw || (parsed ? parsed.unit : ''), '개');
-    var expRaw = document.getElementById('rvExpiry').value;
-    var exp = expRaw && parseISO(expRaw) ? expRaw : '';
-    var price = parsePrice(document.getElementById('rvPrice').value);
-    var db = resolveIng(name);
-    var place = db ? db.place : 'fridge';
-    var isFood = guessIsFood(name, db);
-    var it = {
-      id: newId('it'), name: name, dbKey: db ? db.key : null, ingredientName: db ? db.key : null,
-      category: isFood ? groupOf({ dbKey: db ? db.key : null }) : 'etc', isFood: isFood,
-      place: place, boughtAt: TODAY_ISO, expiresAt: exp,
-      estimatedExpiresAt: estExpiryOf(name, db, place, TODAY_ISO),
-      price: price, initialQty: qty, qty: qty, remainingQty: qty, unit: unit,
-      status: 'active', memo: '', origin: 'user', createdAt: Date.now(), updatedAt: Date.now()
-    };
-    saveItem(it);
-    LS.del(PHOTO_DRAFT_KEY);
-    closeSheet('addScrim');
-    resetAddForm();
-    state.place = 'all'; state.exp = 'own'; state.group = 'all'; state.q = '';
-    persist(); switchTab('fridge'); renderAll();
-    toast('‘' + name + '’ ' + (PLACE[place] || '냉장') + '에 추가했어요 · ' + (exp ? '기한 ' + fmtMD(exp) : '기한 미등록'));
+  function renderPhotoResults(rows) {
+    photoEl('photoResults').innerHTML = rows.map(function (r, i) {
+      var review = Array.isArray(r.review) ? r.review : [];
+      return '<fieldset class="photo-item"><legend>제품 ' + (i+1) + '</legend><label class="photo-select"><input type="checkbox" checked data-photo-select> 등록 대상</label>' +
+        (review.length ? '<p class="hint warn">확인 필요: ' + esc(review.join(' · ')) + '</p>' : '') +
+        '<div class="photo-fields">' + Object.keys(photoLabels).map(function (k) {
+          var value = r[k] == null ? '' : String(r[k]);
+          var options = k === 'suggested_place' ? ['냉장','냉동','실온'] : k === 'food_type' ? ['식재료','비식재료'] : null;
+          var type = ['expires','manufactured','purchased'].includes(k) ? 'date' : ['quantity','pack_count','price'].includes(k) ? 'number' : 'text';
+          var attr = ' class="input" data-photo-field="' + k + '"';
+          var control = options ? '<select' + attr + '><option value="">확인 필요</option>' +
+              options.map(function (option) { return '<option' + (value === option ? ' selected' : '') + '>' + option + '</option>'; }).join('') + '</select>' :
+            '<input' + attr + ' type="' + type + '" step="' + (k === 'quantity' ? 'any' : '1') + '" min="0" maxlength="180" value="' + esc(value) + '">';
+          return '<label>' + photoLabels[k] + control + '</label>';
+        }).join('') + '</div></fieldset>';
+    }).join('');
   }
-  function photoToManual() {
-    var vals = {
-      name: document.getElementById('rvName').value.trim(),
-      qty: document.getElementById('rvQty').value,
-      unit: document.getElementById('rvUnit').value,
-      expiry: document.getElementById('rvExpiry').value,
-      price: document.getElementById('rvPrice').value
-    };
-    setAddMode2('manual');
-    var parsed = splitName(vals.name);
-    document.getElementById('addName').value = parsed ? parsed.name : vals.name;
-    document.getElementById('addQty').value = vals.qty || (parsed ? String(parsed.qty) : '1');
-    document.getElementById('addUnit').value = vals.unit || (parsed ? parsed.unit : '개');
-    document.getElementById('addExpiry').value = vals.expiry && parseISO(vals.expiry) ? vals.expiry : '';
-    addState.manualExpiry = !!document.getElementById('addExpiry').value;
-    if (vals.price) document.getElementById('addPrice').value = vals.price;
-    addState.qtyTouched = !!vals.qty;
-    addState.unitTouched = !!vals.unit;
-    onAddNameInput();
+  function photoItem(values) {
+    var name = values.name, quantity = Number(values.quantity), place = Object.keys(PLACE).find(function (p) { return PLACE[p] === values.suggested_place; });
+    if (!name || name.length > 180 || !(quantity >= 0.01 && quantity <= 100000) || Math.abs(Math.round(quantity*100)-quantity*100)>1e-7 || !values.unit || !place) throw Error('제품명·수량·단위·보관 위치를 확인해 주세요.');
+    var bought = values.purchased || '', expires = values.expires || '', manufactured = values.manufactured || '';
+    if ([bought,expires,manufactured].some(function (v) { return v && !parseISO(v); })) throw Error('날짜를 확인해 주세요.');
+    if (expires && ((bought && expires < bought) || (manufactured && expires < manufactured))) throw Error('소비기한이 제조일 또는 구매일보다 빠른 제품이 있어요.');
+    var pack = values.pack_count ? Number(values.pack_count) : null;
+    if (pack !== null && (!Number.isSafeInteger(pack) || pack < 1)) throw Error('포장 수량에는 양의 정수를 넣어 주세요.');
+    var price = values.price ? Number(values.price) : null;
+    if (price !== null && (!Number.isSafeInteger(price) || price < 0 || price > 100000000)) throw Error('구매 가격을 확인해 주세요.');
+    var db = resolveIng(values.ingredient || name);
+    var cat = Object.keys(GROUP_LABEL).find(function (k) { return CATS.includes(k) && (k === values.category || GROUP_LABEL[k] === values.category); });
+    var isFood = values.food_type ? values.food_type === '식재료' : null;
+    return {id:newId('it'), name:name, dbKey:db ? db.key : null, ingredientName:db ? db.key : (values.ingredient || null),
+      brand:values.brand || '', generalIngredient:values.ingredient || '', packageSize:values.package_size || '', packCount:pack,
+      manufacturedAt:manufactured, photoCategory:values.category || '', foodType:values.food_type || '',
+      category:isFood === false ? 'nonfood' : (cat || (db ? groupOf({dbKey:db.key}) : 'etc')), isFood:isFood, place:place, boughtAt:bought, expiresAt:expires,
+      estimatedExpiresAt:bought && isFood === true ? estExpiryOf(name, db, place, bought) : '', price:price,
+      initialQty:quantity, qty:quantity, remainingQty:quantity, unit:values.unit.slice(0,20), status:'active', memo:'', origin:'photo-ai', createdAt:Date.now(), updatedAt:Date.now()};
   }
-  function showExternalNotice() {
-    setAddMode2('photo');
-    var el = document.getElementById('photoExternal');
-    if (el) {
-      el.hidden = false;
-      el.classList.add('is-flash');
-      setTimeout(function () { el.classList.remove('is-flash'); }, 900);
+  function submitPhotoBatch() {
+    if (photo.busy) return;
+    var selected = Array.from(photoEl('photoResults').querySelectorAll('.photo-item')).filter(function (el) { return el.querySelector('[data-photo-select]').checked; });
+    if (!selected.length) { toast('등록할 제품을 선택해 주세요.'); return; }
+    var items;
+    try { items = selected.map(function (el) {
+      var values = {};
+      el.querySelectorAll('[data-photo-field]').forEach(function (f) { values[f.dataset.photoField] = f.value.trim(); });
+      return photoItem(values);
+    }); } catch (e) { toast(e.message); return; }
+    function like(a,b) { return a.name.toLocaleLowerCase('ko-KR') === b.name.toLocaleLowerCase('ko-KR') && a.expiresAt === b.expiresAt && a.place === b.place; }
+    if (items.some(function (it,i) { return state.items.some(function (r) { return r.status === 'active' && like(r,it); }) || items.slice(0,i).some(function (r) { return like(r,it); }); }) &&
+        !confirm('중복일 수 있는 제품이 있어요. 별도 구매 재고로 등록할까요?')) return;
+    var saved = [];
+    for (var i=0; i<items.length; i++) {
+      var it = items[i];
+      if (!LS.set('naengteol_item:' + it.id, JSON.stringify(it))) {
+        saved.forEach(function (id) { LS.del('naengteol_item:' + id); });
+        renderAll(); toast('저장 공간을 확인해 주세요. 이번 등록을 취소했어요.'); return;
+      }
+      saved.push(it.id);
+    }
+    closeSheet('addScrim'); resetAddForm(); state.place='all'; state.exp='own'; state.group='all'; state.q='';
+    persist(); switchTab('fridge'); renderAll(); toast(items.length + '개 제품을 냉장고에 등록했어요.');
+  }
+
+  /* Separate Settings tab. Account and vendor settings do not pretend to be connected. */
+  var settingsPage = '', installEvent = null, prefs = {};
+  var settingsGroups = [
+    ['계정 및 보안',['프로필 및 계정 정보','로그인 및 보안']],
+    ['연동 및 자동화',['외부 서비스 연동','자동 동기화 설정','동기화 실행 내역','알림 설정']],
+    ['재고 및 식비 관리',['냉장고 이용 통계','구매 및 식비 통계','사용·폐기 내역','재고 변경 및 복구 이력']],
+    ['사용자 환경 설정',['소비기한 관리','카테고리 관리','수량 및 단위 관리','화면 및 테마']],
+    ['앱 및 데이터 관리',['데이터 동기화 상태','데이터 백업 및 복원','데이터 가져오기 및 내보내기','앱 설치 및 업데이트','앱 정보']],
+    ['기타',['개인정보 처리방침','서비스 이용약관','로그아웃','계정 및 데이터 삭제']]
+  ];
+  var vendors = ['쿠팡','쿠팡 로켓프레시','이마트','이마트 트레이더스','SSG.COM'];
+  function applyPrefs() {
+    try { prefs = JSON.parse(LS.get('naengteol_prefs', '{}')) || {}; } catch (e) { prefs = {}; }
+    if (!prefs || typeof prefs !== 'object') prefs = {};
+    document.documentElement.dataset.theme = ['light','dark'].includes(prefs.theme) ? prefs.theme : 'system';
+  }
+  function setPref(key,value) {
+    var next = Object.assign({},prefs); next[key] = value;
+    if (!LS.set('naengteol_prefs',JSON.stringify(next))) { toast('설정을 저장하지 못했어요.'); return; }
+    applyPrefs(); renderAll(); renderSettings();
+  }
+  function settingButton(title, value, key) {
+    return '<button class="setting-row" type="button" ' + (key || 'data-setting') + '="' + esc(value) + '">' + esc(title) + '<span aria-hidden="true">›</span></button>';
+  }
+  function settingsDetail(p) {
+    if (p === '프로필 및 계정 정보') return '<p>서버 계정 없이 이 브라우저에 저장 중이에요. 아래 이름은 이 브라우저에서만 표시돼요.</p><label for="prefsName">표시 이름</label><input class="input" id="prefsName" maxlength="40" value="' + esc(prefs.name || '') + '"><button class="btn btn-soft" type="button" data-setting-action="save-name">저장</button>';
+    if (p === '외부 서비스 연동') return '<p>구매처 계정은 연결되어 있지 않아요.</p><div class="setting-group">' + vendors.map(function (v) { return settingButton(v + ' · 연동 미지원',v); }).join('') + '</div>';
+    if (vendors.includes(p)) return '<p>자동 연동 미지원 · 연결 계정 없음</p><p>마지막·다음 동기화, 가져온 내역: 해당 없음</p><p>구매 목록을 직접 추가할 수 있어요.</p>' + settingButton('장보기 열기','shop','data-setting-action');
+    if (p === '냉장고 이용 통계' || p === '구매 및 식비 통계') return '<p>이 기기에 저장된 실제 재고와 구매 기록을 집계해요.</p>' + settingButton('통계 열기','stats','data-setting-action');
+    if (p === '사용·폐기 내역') {
+      var events = state.items.flatMap(function (it) { return (it.stockEvents || []).map(function (ev) { return {item:it,event:ev}; }); })
+        .sort(function (a,b) { return b.event.at-a.event.at; }).slice(0,80);
+      return settingButton('전체 처리 내역 및 복구','history','data-setting-action') +
+        '<ul class="setting-history">' + (events.map(function (r) { var ev=r.event, it=r.item; return '<li>' + esc(it.name + ' · ' +
+        (ev.kind === STATUS_DISCARDED ? '폐기' : '사용') + ' ' + ev.qty + ev.unit + ' · ' + fmtMD(isoFromTs(ev.at)) +
+        (ev.loss == null ? '' : ' · 손실 ' + fmtPrice(ev.loss))) + ' <button type="button" class="btn btn-soft" data-restore-stock="' + esc(ev.id) + '" data-stock-id="' + esc(it.id) + '">되돌리기</button></li>'; }).join('') || '<li>아직 새 처리 기록이 없어요.</li>') + '</ul>';
+    }
+    if (p === '재고 변경 및 복구 이력') return (state.items.flatMap(function (it) {
+      var entries = Array.isArray(it.placeHistory) ? it.placeHistory.slice(-5).reverse().map(function (change) {
+        return '<li>' + esc(it.name + ' · ' + (PLACE[change.from] || '?') + ' → ' + (PLACE[change.to] || '?') + ' · ' + fmtMD(isoFromTs(change.at))) + '</li>';
+      }) : [];
+      if (it.status === 'deleted') entries.unshift('<li>' + esc(it.name) + ' · 삭제 <button type="button" class="btn btn-soft" data-restore-item="' + esc(it.id) + '">복구</button></li>');
+      return entries;
+    }).join('') || '<li>아직 기록이 없어요.</li>').replace(/^/,'<ul class="setting-history">') + '</ul>';
+    if (p === '소비기한 관리') return '<label for="prefsSoon">임박 기준 (일)</label><input class="input" id="prefsSoon" type="number" min="1" max="30" step="1" value="' + (Number(prefs.soon) || 7) + '"><label class="setting-check"><input id="prefsShowEst" type="checkbox"' + (prefs.showEst === false ? '' : ' checked') + '> 예상 보관기한 표시</label><button type="button" class="btn btn-soft" data-setting-action="save-expiry">저장</button>' + settingButton('미등록·날짜 확인 필요만 보기','unknown','data-setting-action');
+    if (p === '카테고리 관리') return '<p>기본 분류: ' + esc(CATS.map(function (k) { return GROUP_LABEL[k]; }).join(' · ')) + '</p><p>사용자 지정 분류 편집은 아직 지원하지 않아요.</p>';
+    if (p === '수량 및 단위 관리') return '<p>기본 단위: ' + esc(UNIT_WORDS.join(', ')) + '</p><p>호환 중량·용량 단위는 재고 계산 시 변환돼요. 사용자 지정 단위는 품목 입력에서 적을 수 있어요.</p>';
+    if (p === '화면 및 테마') return ['system','light','dark'].map(function (t,i) { return '<button type="button" class="setting-row" aria-pressed="' + ((prefs.theme || 'system') === t) + '" data-set-theme="' + t + '">' + ['시스템 설정 따르기','라이트','다크'][i] + '</button>'; }).join('');
+    if (p === '데이터 백업 및 복원' || p === '데이터 가져오기 및 내보내기') return '<p>JSON 백업을 내보내거나 기존 백업을 불러올 수 있어요. 앱 데이터만 포함돼요.</p>' + settingButton('JSON 내보내기','export','data-setting-action') + settingButton('가져오기 화면 열기','stats','data-setting-action');
+    if (p === '앱 설치 및 업데이트') return '<p>웹 앱 v2 · 실행 중: ' + (matchMedia('(display-mode: standalone)').matches || navigator.standalone ? '설치된 앱' : '브라우저') + '</p>' + (installEvent ? settingButton('앱 설치','install','data-setting-action') : '<p>지원 브라우저에서 메뉴의 앱 설치 또는 홈 화면에 추가를 선택해 주세요.</p>');
+    if (p === '앱 정보') return '<p>냉털앱 v2</p><p><a href="https://github.com/zzea-zzea/fridge-clear">GitHub 저장소</a></p><p><a href="images/CREDITS.md">이미지 출처 및 라이선스</a></p>';
+    if (p === '자동 동기화 설정') return '<p>구매처 연동 및 백엔드 스케줄러가 아직 연결되지 않았어요.</p><p>예정 기본값: 매일 00:00 · Asia/Seoul · 최근 7일</p>';
+    if (p === '동기화 실행 내역') return '<p>연동이 없어 실제 실행 기록이 없어요.</p>';
+    if (p === '알림 설정') return '<p>백그라운드 알림은 아직 지원하지 않아요. 임박 재고는 냉장고 대시보드에서 확인할 수 있어요.</p>';
+    if (p === '데이터 동기화 상태') return '<p>현재 재고는 이 브라우저에만 저장돼요. 기기 간 동기화는 연결되지 않았어요.</p>';
+    if (p === '개인정보 처리방침') return '<p>현재 재고는 이 브라우저에 저장됩니다. 설정된 분석 서버가 있을 때 사용자가 선택한 사진만 해당 서버와 모델 제공자로 전송됩니다.</p>';
+    if (p === '계정 및 데이터 삭제') return '<p>서버 계정은 없어요. 로컬 재고를 보존하려면 JSON을 먼저 내보내세요.</p>' + settingButton('JSON 내보내기','export','data-setting-action') + settingButton('이 기기의 냉털앱 데이터 초기화','wipe','data-setting-action');
+    if (p === '서비스 이용약관') return '<p>별도 가입 약관이 없는 개인 재고 앱이에요. AI가 읽은 날짜는 제품 표기를 확인해 주세요.</p>';
+    return '<p>계정 인증을 연결하지 않았어요. 로그인·로그아웃 또는 기기 관리는 사용할 수 없어요.</p>';
+  }
+  function renderSettings() {
+    document.getElementById('settingsTitle').textContent = settingsPage || '설정';
+    document.getElementById('settingsBody').innerHTML = settingsPage ?
+      '<button type="button" class="btn btn-ghost settings-back" data-setting="' + esc(vendors.includes(settingsPage) ? '외부 서비스 연동' : '') + '">← ' + (vendors.includes(settingsPage) ? '외부 서비스 연동' : '설정') + '</button><section class="setting-detail">' + settingsDetail(settingsPage) + '</section>' :
+      '<div class="setting-profile"><b>' + esc(prefs.name || '내 냉털앱') + '</b><span>이 브라우저에 저장</span></div>' +
+      settingsGroups.map(function (g, i) { return '<section aria-labelledby="setting-g-' + i + '"><h2 class="setting-group-title" id="setting-g-' + i + '">' + g[0] + '</h2><div class="setting-group">' + g[1].map(function (k) { return settingButton(k,k); }).join('') + '</div></section>'; }).join('');
+  }
+  function bindSettings() {
+    window.addEventListener('beforeinstallprompt',function (e) { e.preventDefault(); installEvent = e; if (state.tab === 'settings') renderSettings(); });
+    document.getElementById('settingsBody').addEventListener('click', function (event) {
+      var b = event.target.closest('button'); if (!b) return;
+      if (b.hasAttribute('data-setting')) { settingsPage = b.dataset.setting; renderSettings(); document.getElementById('settingsTitle').tabIndex = -1; document.getElementById('settingsTitle').focus(); return; }
+      if (b.dataset.setTheme) { setPref('theme',b.dataset.setTheme); return; }
+      if (b.dataset.restoreStock) {
+        var item = findItem(b.dataset.stockId), ev = item && (item.stockEvents || []).find(function (x) { return x.id === b.dataset.restoreStock; });
+        if (!ev || !confirm('이 처리 수량을 재고에 되돌릴까요?')) return;
+        item.stockEvents = item.stockEvents.filter(function (x) { return x.id !== ev.id; });
+        syncQty(item,(Number(item.qty) || 0) + Number(ev.qty)); item.status='active'; item.updatedAt=Date.now(); delete item.resolvedAt;
+        saveItem(item); renderAll(); renderSettings(); toast('처리 수량을 복구했어요.'); return;
+      }
+      if (b.dataset.restoreItem) { setStatus(b.dataset.restoreItem,'active'); renderSettings(); return; }
+      switch (b.dataset.settingAction) {
+        case 'stats': openStats(); break;
+        case 'history': openHistory(); break;
+        case 'export': exportData(); break;
+        case 'shop': switchTab('shop'); break;
+        case 'unknown': state.place='all'; state.group='all'; state.q=''; state.exp='none'; persist(); switchTab('fridge'); renderAll(); break;
+        case 'save-name': setPref('name',document.getElementById('prefsName').value.trim().slice(0,40)); toast('표시 이름을 저장했어요.'); break;
+        case 'save-expiry': {
+          var n = Number(document.getElementById('prefsSoon').value);
+          if (!Number.isInteger(n) || n < 1 || n > 30) { toast('1~30 사이의 일수를 넣어 주세요.'); break; }
+          var show = document.getElementById('prefsShowEst').checked;
+          setPref('soon',n); setPref('showEst',show); toast('소비기한 설정을 저장했어요.'); break;
+        }
+        case 'install': if (installEvent) { installEvent.prompt(); installEvent = null; renderSettings(); } break;
+        case 'wipe': if (confirm('이 브라우저에서 냉털앱 재고·장보기·백업을 모두 삭제할까요? 이 작업은 되돌릴 수 없어요.')) {
+          LS.keys('naengteol_').forEach(function (k) { LS.del(k); }); LS.set('naengteol_seeded','1'); applyPrefs(); renderAll(); renderSettings(); toast('이 기기의 냉털앱 데이터를 초기화했어요.');
+        } break;
+      }
+    });
+  }
+  function rowControls(it) {
+    function btn(action,label,to,active) {
+      return '<button type="button" class="row-action" data-act="' + action + '" data-id="' + esc(it.id) + '"' +
+        (to ? ' data-to="' + to + '" aria-pressed="' + active + '"' : '') + '><span>' + label + '</span></button>';
+    }
+    return '<div class="row-controls"><div class="row-places" role="group" aria-label="보관 위치">' +
+      ['fridge','freezer','room'].map(function (p) { return btn('row-place',PLACE[p],p,it.place === p); }).join('') +
+      '</div><div class="row-stock" role="group" aria-label="재고 관리">' +
+      btn('row-partial','일부 사용') + btn('row-used','사용 완료') + btn('row-waste','폐기') + '</div></div>';
+  }
+  function changeRowPlace(id,to,undo) {
+    var it = findItem(id);
+    if (!it || !PLACE[to] || it.place === to) return;
+    var ent = entOf(it);
+    if (!undo && ((to === 'freezer' && (expiryState(it).status === 'expired' || (ent && !ent.freezable))) ||
+        (to === 'room' && (!ent || ent.place !== 'room'))) &&
+        !confirm('이 재료는 해당 보관 위치가 권장되지 않을 수 있어요. 소비기한은 그대로 두고 위치를 바꿀까요?')) return;
+    var from = it.place; it.place = to; it.placeChangedAt = TODAY_ISO; it.updatedAt = Date.now();
+    if (to === 'freezer') { it.frozenAt = TODAY_ISO; it.estimatedFreezeExpiresAt = estExpiryOf(it.name,ent,'freezer',TODAY_ISO); }
+    it.placeHistory = (Array.isArray(it.placeHistory) ? it.placeHistory : []).concat([{from:from,to:to,at:it.updatedAt}]).slice(-30);
+    saveItem(it); renderAll();
+    toast('보관 위치를 ' + PLACE[to] + '으로 바꿨어요 · 소비기한 유지');
+    if (!undo) {
+      var button = document.createElement('button'); button.type = 'button'; button.className = 'toast-undo'; button.textContent = '실행 취소';
+      button.addEventListener('click',function () { var current = findItem(id); if (current && current.place === to) changeRowPlace(id,from,true); },{once:true});
+      document.getElementById('toast').appendChild(button);
     }
   }
 
@@ -2313,6 +2496,7 @@
     renderBars();
     if (tab === 'rec') renderRec();
     if (tab === 'shop') renderShop();
+    if (tab === 'settings') renderSettings();
     try { window.scrollTo(0, 0); } catch (e) {}
   }
   function renderAll() {
@@ -2476,22 +2660,26 @@
       addState.cat = this.value; addState.catTouched = true; updateAddCat();
     });
     document.getElementById('addSubmit').addEventListener('click', submitAdd);
-    document.getElementById('photoFile').addEventListener('change', onPhotoPick);
-    document.getElementById('photoSubmit').addEventListener('click', submitPhoto);
-    document.getElementById('photoToManual').addEventListener('click', photoToManual);
-    var extBtn = document.getElementById('photoExternalManual');
-    if (extBtn) extBtn.addEventListener('click', function () { setAddMode2('manual'); });
-
+    ['photoFile','photoCamera','photoExtra'].forEach(function (id) {
+      document.getElementById(id).addEventListener('change', function () {
+        var files = Array.from(this.files || []); this.value = ''; if (files.length) analyzePhotoFiles(files, id === 'photoExtra');
+      });
+    });
+    document.getElementById('photoConnect').addEventListener('click', function () {
+      var input = document.getElementById('photoToken'); photo.token = input.value.trim(); input.value = ''; checkPhotoApi(true);
+    });
+    document.getElementById('photoSubmit').addEventListener('click', submitPhotoBatch);
+    bindSettings();
     /* 일부 사용 · 보관 위치 */
     document.getElementById('useMinus').addEventListener('click', function () {
-      var inp = document.getElementById('useQty'); inp.value = String(Math.max(1, Math.round(Number(inp.value) - 1))); updateUseHint();
+      var inp = document.getElementById('useQty'); inp.value = String(Math.max(0.01, round1(Number(inp.value) - 1))); updateUseHint();
     });
     document.getElementById('usePlus').addEventListener('click', function () {
       var it = findItem(useStateId); var qty = it ? itemQty(it) : 1;
-      var inp = document.getElementById('useQty'); inp.value = String(Math.min(qty, Math.round(Number(inp.value) + 1))); updateUseHint();
+      var inp = document.getElementById('useQty'); inp.value = String(Math.min(qty, round1(Number(inp.value) + 1))); updateUseHint();
     });
     document.getElementById('useQty').addEventListener('input', updateUseHint);
-    document.getElementById('useQty').addEventListener('blur', function () { this.value = String(useAmount()); updateUseHint(); });
+    document.getElementById('useAll').addEventListener('click', function () { var it=findItem(useStateId); if (it) document.getElementById('useQty').value=String(itemQty(it)); updateUseHint(); });
     document.getElementById('useSubmit').addEventListener('click', submitUse);
     document.getElementById('placePick').addEventListener('click', function (e) {
       var b = e.target.closest ? e.target.closest('.place-opt') : null;
@@ -2654,10 +2842,22 @@
       var act = t.getAttribute('data-act');
       if (act === 'menu') openMenu(t.getAttribute('data-id'));
       else if (act === 'menu-edit') { closeSheet('menuScrim'); openEditSheet(state.menuId); }
-      else if (act === 'menu-partial') { closeSheet('menuScrim'); openUseSheet(state.menuId); }
-      else if (act === 'menu-used') { closeSheet('menuScrim'); setStatus(state.menuId, STATUS_USED); }
-      else if (act === 'menu-place') { closeSheet('menuScrim'); openPlaceSheet(state.menuId); }
-      else if (act === 'menu-waste') { closeSheet('menuScrim'); setStatus(state.menuId, STATUS_DISCARDED); }
+      else if (act === 'menu-delete') {
+        var selected = findItem(state.menuId);
+        if (selected && confirm('‘' + selected.name + '’을 목록에서 삭제할까요? 설정의 복구 이력에서 되돌릴 수 있어요.')) {
+          selected.status = 'deleted'; selected.deletedAt = Date.now(); saveItem(selected); closeSheet('menuScrim'); renderAll(); toast('삭제했어요. 설정에서 복구할 수 있어요.');
+        }
+      }
+      else if (act === 'row-place') changeRowPlace(t.getAttribute('data-id'), t.getAttribute('data-to'), false);
+      else if (act === 'row-partial') openUseSheet(t.getAttribute('data-id'));
+      else if (act === 'row-waste') openUseSheet(t.getAttribute('data-id'), STATUS_DISCARDED);
+      else if (act === 'row-used') {
+        var row = findItem(t.getAttribute('data-id'));
+        if (row && confirm((urgencyOf(row) === 'over' ? '소비기한이 지난 재료예요. 섭취를 권장하지 않아요. 이미 처리한 경우에만 기록해 주세요.\n' : '') +
+          '‘' + row.name + '’의 남은 수량을 전부 사용 완료로 기록할까요?')) {
+          recordStock(row,STATUS_USED,itemQty(row),0); renderAll(); toast('사용 완료로 기록했어요. 설정에서 복구할 수 있어요.');
+        }
+      }
       else if (act === 'restore') setStatus(t.getAttribute('data-id'), 'active');
     });
 
@@ -2666,12 +2866,7 @@
       var a = e.target.closest ? e.target.closest('a[href^="prompt:"]') : null;
       if (!a || !EXTERNAL_WEB) return;
       e.preventDefault();
-      if (a.id === 'photoAutoLink') {
-        showExternalNotice();
-        toast('피클 앱 안에서만 사진 자동 인식이 동작해요');
-      } else {
-        toast('이 기능은 피클 앱 안에서만 동작해요');
-      }
+      toast('이 기능은 피클 앱 안에서만 동작해요');
     }, true);
 
     document.addEventListener('visibilitychange', function () {
@@ -2693,6 +2888,8 @@
 
   /* ───────── 시작 ───────── */
   function init() {
+    applyPrefs();
+    if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("./sw.js").catch(function () {});
     initSplash();
     loadUiState();
     seedIfNeeded();

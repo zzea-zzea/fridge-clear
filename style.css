@@ -73,7 +73,7 @@
 }
 
 @media (prefers-color-scheme: dark){
-  :root{
+  :root:not([data-theme="light"]){
     --c-primary:#3B82F6;
     --c-primary-active:#2563EB;
     --c-primary-soft:#16233D;

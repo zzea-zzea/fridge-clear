@@ -41,6 +41,10 @@
 <title>냉털앱</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232563EB'/%3E%3Cpath d='M32 13l16 9v20l-16 9-16-9V22z' fill='none' stroke='%23fff' stroke-width='4' stroke-linejoin='round'/%3E%3Cpath d='M16 22l16 9 16-9M32 31v20' fill='none' stroke='%23fff' stroke-width='4' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="v2.css">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#2563eb">
+<meta name="analysis-api" content="">
 </head>
 <body>
 
@@ -94,6 +98,7 @@
         </button>
       </div>
 
+      <p id="summaryUnknown" class="hint summary-unknown" aria-live="polite"></p>
       <div class="search-row">
         <svg class="search-ic" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.4"/><path d="M15.8 15.8L20 20"/></svg>
         <input class="search-input" id="searchInput" type="search" placeholder="재료명·제품명 검색" aria-label="재료명·제품명 검색" autocomplete="off" enterkeyhint="search">
@@ -144,7 +149,7 @@
         </div>
       </div>
 
-      <div class="foot-links">
+      <div class="foot-links" hidden>
         <button class="foot-link" id="historyBtn" type="button">
           <span class="foot-ic" aria-hidden="true">
             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.4"/><path d="M12 7.6V12l3 1.9"/></svg>
@@ -281,6 +286,10 @@
       </div>
     </section>
 
+    <section class="view" id="view-settings" data-view="settings" aria-label="설정" hidden>
+      <div class="page-head"><h1 class="page-title" id="settingsTitle">설정</h1></div>
+      <div id="settingsBody"></div>
+    </section>
   </main>
 
   <!-- 일괄 관리 바 (냉장고) -->
@@ -324,11 +333,15 @@
     </button>
     <button class="tab" type="button" role="tab" aria-selected="false" data-tab="rec" id="tabRec">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 11a5 5 0 0 1 10 0"/><path d="M7 11v6a1.5 1.5 0 0 0 1.5 1.5h7A1.5 1.5 0 0 0 17 17v-6"/><path d="M9.5 18.5v-4.5M14.5 18.5v-4.5M10.5 11h3"/></svg>
-      <span>오늘의 추천</span>
+      <span>레시피</span>
     </button>
     <button class="tab" type="button" role="tab" aria-selected="false" data-tab="shop" id="tabShop">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h2.2l2.2 11.2a1.6 1.6 0 0 0 1.6 1.3h8.6a1.6 1.6 0 0 0 1.6-1.3L21 8H6"/><circle cx="9.5" cy="20" r="1.3"/><circle cx="17.5" cy="20" r="1.3"/></svg>
       <span>장보기</span>
+    </button>
+    <button class="tab" type="button" role="tab" aria-selected="false" data-tab="settings" aria-controls="view-settings">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="m10 3-1 3-3 1-3 2v4l3 1 1 3 2 3h5l1-3 3-1 3-2v-4l-3-1-1-3-2-3z"/></svg>
+      <span>설정</span>
     </button>
   </nav>
 
@@ -433,78 +446,19 @@
         </div>
       </div>
 
-      <!-- 사진 등록 -->
+      <!-- 사진 자동 등록 -->
       <div id="panelPhoto" hidden>
-        <div class="photo-steps">
-          <div class="ps-row">
-            <span class="ps-num">1</span>
-            <div class="ps-txt"><b>사진 찍기</b><span>제품명과 소비기한, 가격이 함께 보이게 찍어 주세요.</span></div>
-          </div>
-          <div class="ps-row">
-            <span class="ps-num">2</span>
-            <div class="ps-txt"><b>채팅으로 보내기</b><span>아래 버튼을 누르면 사진을 보낼 메시지가 열려요. 여러 장을 한 번에 보내도 돼요.</span></div>
-          </div>
-          <div class="ps-row">
-            <span class="ps-num">3</span>
-            <div class="ps-txt"><b>인식 결과 확인</b><span>읽지 못한 항목은 비워 두고 확인 필요로 표시해요. 직접 고쳐서 등록할 수 있어요.</span></div>
-          </div>
+        <p class="hint">사진을 고르면 AI 분석을 시작해요. 선택한 사진은 분석 서버와 모델 제공자에게 전송돼요.</p>
+        <div class="photo-pickers">
+          <label class="btn btn-soft">앨범에서 선택<input id="photoFile" type="file" accept="image/jpeg,image/png,image/webp" multiple disabled></label>
+          <label class="btn btn-soft">카메라로 촬영<input id="photoCamera" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" disabled></label>
+          <label class="btn btn-soft" id="photoExtraLabel" hidden>소비기한 사진 추가<input id="photoExtra" type="file" accept="image/jpeg,image/png,image/webp" multiple disabled></label>
         </div>
-
-        <input class="file-input" id="photoFile" type="file" accept="image/*" multiple aria-label="앨범에서 사진 선택">
-        <label class="photo-drop" for="photoFile" id="photoDrop">
-          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.6A2.6 2.6 0 0 1 5.6 6h1.5l1.2-1.9h7.4L16.9 6h1.5A2.6 2.6 0 0 1 21 8.6v8.8A2.6 2.6 0 0 1 18.4 20H5.6A2.6 2.6 0 0 1 3 17.4z"/><circle cx="12" cy="13" r="3.6"/></svg>
-          <b>앨범에서 사진 선택</b>
-          <span>카메라로 바로 찍으려면 선택 창에서 카메라를 골라 주세요</span>
-        </label>
-        <div class="photo-strip" id="photoStrip" hidden></div>
-        <p class="hint" id="photoCount"></p>
-
-        <a class="pa-btn" id="photoAutoLink" href="prompt:냉털앱에 넣을 재료 사진 보낼게, 품목이랑 수량·단위·날짜·가격 읽어서 자동으로 추가해줘.">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.5 8.5 0 0 1-12.2 7.6L4 20l1-4.6A8.5 8.5 0 1 1 21 11.5z"/></svg>
-          사진 보내서 자동 인식
-        </a>
-        <p class="hint">사진을 보내면 제품명·수량·단위·소비기한·가격을 읽어 등록해요. 읽지 못한 값은 미등록으로 두고 확인을 요청해요.</p>
-
-        <div class="ext-notice" id="photoExternal" hidden>
-          <b>브라우저에서는 사진 자동 인식이 동작하지 않아요</b>
-          <p>피클 앱 안에서만 사진 자동 인식이 동작합니다. 브라우저에서는 아래 직접 등록을 이용해 주세요.</p>
-          <button class="btn btn-soft" id="photoExternalManual" type="button">직접 등록으로</button>
-        </div>
-
-        <div class="review-card">
-          <div class="review-head">
-            <b>인식 결과 확인</b>
-            <span>읽지 못한 항목은 확인 필요로 표시돼요</span>
-          </div>
-          <div class="review-row">
-            <label for="rvName">제품명</label>
-            <input class="input rv-input" id="rvName" type="text" placeholder="확인 필요" autocomplete="off">
-          </div>
-          <div class="review-row two">
-            <div>
-              <label for="rvQty">수량</label>
-              <input class="input rv-input" id="rvQty" type="number" inputmode="decimal" placeholder="미등록" min="0" step="1">
-            </div>
-            <div>
-              <label for="rvUnit">단위</label>
-              <input class="input rv-input" id="rvUnit" type="text" placeholder="미등록" maxlength="6">
-            </div>
-          </div>
-          <div class="review-row two">
-            <div>
-              <label for="rvExpiry">소비기한</label>
-              <input class="input rv-input date-input" id="rvExpiry" type="date">
-            </div>
-            <div>
-              <label for="rvPrice">가격</label>
-              <input class="input rv-input" id="rvPrice" type="text" inputmode="numeric" placeholder="미등록">
-            </div>
-          </div>
-          <p class="hint" id="rvHint">사진에서 읽지 못한 값은 비워 두세요. 비워 두면 미등록으로 저장돼요.</p>
-          <button class="btn btn-soft review-edit" id="photoToManual" type="button">직접 등록에서 고치기</button>
-        </div>
+        <p class="hint">사진 1~6장, 장당 최대 4MB · 앞면·뒷면·날짜 확대 사진을 함께 넣을 수 있어요.</p>
+        <p id="photoCount" class="hint" role="status" aria-live="polite"></p>
+        <div id="photoAuth" hidden class="field"><label for="photoToken">분석 서버 접근 토큰</label><input id="photoToken" class="input" type="password" autocomplete="off"><button id="photoConnect" class="btn btn-soft" type="button">연결</button></div>
+        <div id="photoResults"></div>
       </div>
-
     </div>
 
     <div class="m-foot sheet-foot">
@@ -572,28 +526,8 @@
       </button>
     </div>
     <div class="menu-list">
-      <button class="menu-row" type="button" data-act="menu-edit">
-        <span class="menu-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4l10.5-10.5a2.1 2.1 0 0 0-3-3L5 17v3z"/><path d="M13.5 7.5l3 3"/></svg></span>
-        재료 수정
-      </button>
-      <button class="menu-row" type="button" data-act="menu-partial">
-        <span class="menu-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.4"/><path d="M8 12h8"/></svg></span>
-        일부 사용
-        <span class="menu-tail" id="menuPartialTail">현재 1개</span>
-      </button>
-      <button class="menu-row" type="button" data-act="menu-used">
-        <span class="menu-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.4"/><path d="M8.2 12.3l2.6 2.6 5-5.2"/></svg></span>
-        사용 완료
-      </button>
-      <button class="menu-row" type="button" data-act="menu-place">
-        <span class="menu-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="3" width="12" height="18" rx="2.5"/><path d="M6 10h12M9 6.5v1.5M9 13.5v1.5"/></svg></span>
-        보관 위치 변경
-        <span class="menu-tail" id="menuPlaceTail">냉장</span>
-      </button>
-      <button class="menu-row is-danger" type="button" data-act="menu-waste">
-        <span class="menu-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4.8h6V7M6 7l1 13h10l1-13"/><path d="M10 11v5M14 11v5"/></svg></span>
-        폐기
-      </button>
+      <button class="menu-row" type="button" data-act="menu-edit">수정</button>
+      <button class="menu-row is-danger" type="button" data-act="menu-delete">삭제</button>
     </div>
   </div>
 </div>
@@ -622,6 +556,7 @@
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg>
       </button>
     </div>
+    <button id="useAll" class="btn btn-soft" type="button" hidden>전량 선택</button>
     <p class="hint" id="useHint">사용 후 1개가 남아요.</p>
     <div class="m-foot">
       <button class="btn btn-ghost" type="button" data-close>취소</button>

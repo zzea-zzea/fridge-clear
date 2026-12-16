@@ -1,0 +1,54 @@
+/* Shared tokens are inherited from style.css. */
+#summary{gap:0;overflow:hidden;border:1px solid var(--c-line);border-radius:12px;background:var(--c-surface);margin-bottom:5px}
+#summary .sum-card{height:68px;display:grid;align-content:center;justify-items:center;text-align:center;gap:4px;border:0;border-radius:0;border-inline-start:1px solid var(--c-line);padding:0 2px;box-shadow:none}
+#summary .sum-card:first-child{border-inline-start:0}
+#summary .sum-label{font-size:12px;font-weight:500;line-height:1.15}
+#summary .sum-num{font-size:23px;line-height:1;font-weight:700;font-variant-numeric:tabular-nums}
+#summary .sum-card:focus-visible{outline-offset:-3px}
+.summary-unknown{margin:0 0 10px;text-align:right}
+#fridgeList:not(:empty){gap:0;border:1px solid var(--c-line);border-radius:12px;overflow:hidden;background:var(--c-surface)}
+#fridgeList .card{border:0;border-radius:0;box-shadow:none;padding:8px;min-width:0}
+#fridgeList .card+.card{border-top:1px solid var(--c-line)}
+#fridgeList .card-main{gap:7px}
+#fridgeList .thumb{width:44px;height:44px;flex:0 0 44px}
+#fridgeList .card-tags{margin-top:3px}
+.row-controls{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:2px}
+.row-places,.row-stock{display:grid;align-items:center;grid-template-columns:repeat(3,minmax(44px,1fr));gap:3px;min-height:44px}
+.row-places{position:relative;isolation:isolate}
+.row-places:before{content:"";position:absolute;inset:8px 0;z-index:-1;border-radius:8px;background:var(--c-line-2)}
+.row-action{font:inherit;display:grid;place-items:center;background:none;color:var(--c-text-2);min-height:44px;padding:0 2px;border:0;border-radius:8px;white-space:nowrap;cursor:pointer}
+.row-action span{min-height:26px;padding:0 4px;border-radius:6px;display:grid;place-items:center;font-size:12px;font-weight:600;line-height:1}
+.row-action[aria-pressed="true"][data-to="fridge"] span,.row-action[data-act="row-partial"] span{background:var(--c-fridge-bg);color:var(--c-fridge-fg)}
+.row-action[aria-pressed="true"][data-to="freezer"] span{background:var(--c-freezer-bg);color:var(--c-freezer-fg)}
+.row-action[aria-pressed="true"][data-to="room"] span{background:var(--c-room-bg);color:var(--c-room-fg)}
+.row-action[data-act="row-used"] span{background:var(--c-fresh-bg);color:var(--c-fresh-fg)}
+.row-action[data-act="row-waste"] span{background:var(--c-over-bg);color:var(--c-over-fg)}
+.toast-undo{margin-inline-start:8px;text-decoration:underline;color:inherit;cursor:pointer;background:none;border:0;font:inherit}
+#settingsBody{padding-bottom:20px}
+.setting-profile,.setting-detail{border:1px solid var(--c-line);border-radius:12px;background:var(--c-surface);padding:14px}
+.setting-profile{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.setting-profile span,.setting-detail p{font-size:13px;color:var(--c-text-2)}
+.setting-group-title{margin:18px 0 6px;font-size:13px;color:var(--c-text-2)}
+.setting-group{border:1px solid var(--c-line);border-radius:12px;background:var(--c-surface);overflow:hidden}
+.setting-row{display:flex;width:100%;align-items:center;justify-content:space-between;gap:8px;min-height:44px;padding:9px 12px;border:0;background:transparent;color:var(--c-text);font:inherit;text-align:left;cursor:pointer}
+.setting-row+.setting-row{border-top:1px solid var(--c-line)}
+.setting-row[aria-pressed="true"]{background:var(--c-own-bg);color:var(--c-own-fg)}
+.setting-row span{color:var(--c-text-2)}
+.setting-detail{display:grid;gap:10px}
+.setting-detail input,.setting-detail button{max-width:100%}
+.setting-history{display:grid;gap:8px;padding-left:18px}
+.setting-check{display:flex;gap:6px}
+.settings-back{margin-bottom:10px}
+.photo-pickers{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.photo-pickers label{position:relative;cursor:pointer}
+.photo-pickers input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+.photo-pickers label:has(input:disabled){opacity:.55;cursor:default}
+.photo-pickers label:focus-within{outline:2px solid var(--c-own-fg)}
+.photo-item{min-inline-size:0;border:1px solid var(--c-line);padding:10px;border-radius:10px;margin:8px 0}
+.photo-item legend{font-weight:700;padding:0 5px}
+.photo-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:8px}
+.photo-fields label{min-width:0;display:grid;gap:3px;font-size:12px}
+.photo-fields input,.photo-fields select{width:100%;min-width:0;padding-inline:7px}
+#photoResults .photo-item input:not([type=checkbox]){font-size:16px}
+@media(max-width:339px){.photo-fields{grid-template-columns:minmax(0,1fr)}}
+@media(min-width:900px){html[data-wide] #fridgeList .card{display:grid;grid-template-columns:minmax(230px,1fr) auto;align-items:center;gap:10px}html[data-wide] .row-controls{margin:0;flex-wrap:nowrap}}
