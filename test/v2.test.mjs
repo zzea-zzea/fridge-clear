@@ -42,6 +42,10 @@ test('both provider adapters receive multiple images', () => {
 test('existing app exposes four tabs, editable batch, inventory actions; unknown dates persist as empty', async () => {
   const html = await text('index.html'), raw = await text('app.js');
   assert.equal([...html.matchAll(/class="tab(?: on)?"[^>]*data-tab=/g)].length,4);
+  const nav = html.split('<nav class="tabbar"')[1].split('</nav>')[0];
+  assert.equal([...nav.matchAll(/data-tab="(fridge|rec|shop|settings)"|id="(addBtn)"/g)].map(m=>m[1]||m[2]).join(','),'fridge,rec,addBtn,shop,settings');
+  assert.equal([...html.matchAll(/id="addBtn"/g)].length,1);
+  assert.ok(nav.includes('aria-haspopup="dialog"'));
   assert.ok(!html.includes('photoAutoLink') && html.includes('photoCamera') && html.includes('photoExtra'));
   const ls = new Map();
   const canvas = { window:{}, document:{readyState:'loading',addEventListener(){}}, location:{protocol:'http:',hostname:'localhost'},

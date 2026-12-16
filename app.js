@@ -2548,7 +2548,7 @@
       var b = document.querySelector('.tab[data-tab="' + t + '"]');
       if (b) {
         b.classList.toggle('on', t === tab);
-        b.setAttribute('aria-selected', t === tab ? 'true' : 'false');
+        if (t === tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
       }
     });
     renderBars();

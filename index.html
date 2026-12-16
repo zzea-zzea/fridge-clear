@@ -73,10 +73,6 @@
     <section class="view view-fridge" id="view-fridge" data-view="fridge" aria-label="냉장고">
       <div class="page-head">
         <h1 class="page-title">냉장고</h1>
-        <button class="btn btn-primary" id="addBtn" type="button">
-          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5.5v13M5.5 12h13"/></svg>
-          재료 추가
-        </button>
       </div>
 
       <div class="sum-grid" id="summary" role="group" aria-label="소비기한 현황">
@@ -328,21 +324,24 @@
     </a>
   </div>
 
-  <!-- 하단 탭바 -->
-  <nav class="tabbar" id="tabbar" role="tablist" aria-label="냉털앱 메뉴">
-    <button class="tab on" type="button" role="tab" aria-selected="true" data-tab="fridge" id="tabFridge">
+  <!-- 플로팅 하단 메뉴 -->
+  <nav class="tabbar" id="tabbar" aria-label="냉털앱 메뉴">
+    <button class="tab on" type="button" aria-current="page" data-tab="fridge" id="tabFridge" aria-controls="view-fridge">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="3" width="12" height="18" rx="2.5"/><path d="M6 10h12M9 6.5v1.5M9 13.5v1.5"/></svg>
       <span>냉장고</span>
     </button>
-    <button class="tab" type="button" role="tab" aria-selected="false" data-tab="rec" id="tabRec">
+    <button class="tab" type="button" data-tab="rec" id="tabRec" aria-controls="view-rec">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 11a5 5 0 0 1 10 0"/><path d="M7 11v6a1.5 1.5 0 0 0 1.5 1.5h7A1.5 1.5 0 0 0 17 17v-6"/><path d="M9.5 18.5v-4.5M14.5 18.5v-4.5M10.5 11h3"/></svg>
       <span>레시피</span>
     </button>
-    <button class="tab" type="button" role="tab" aria-selected="false" data-tab="shop" id="tabShop">
+    <button class="quick-add" id="addBtn" type="button" aria-label="재료 추가" aria-haspopup="dialog" aria-controls="addScrim">
+      <svg viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+    </button>
+    <button class="tab" type="button" data-tab="shop" id="tabShop" aria-controls="view-shop">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h2.2l2.2 11.2a1.6 1.6 0 0 0 1.6 1.3h8.6a1.6 1.6 0 0 0 1.6-1.3L21 8H6"/><circle cx="9.5" cy="20" r="1.3"/><circle cx="17.5" cy="20" r="1.3"/></svg>
       <span>장보기</span>
     </button>
-    <button class="tab" type="button" role="tab" aria-selected="false" data-tab="settings" aria-controls="view-settings">
+    <button class="tab" type="button" data-tab="settings" aria-controls="view-settings">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="m10 3-1 3-3 1-3 2v4l3 1 1 3 2 3h5l1-3 3-1 3-2v-4l-3-1-1-3-2-3z"/></svg>
       <span>설정</span>
     </button>

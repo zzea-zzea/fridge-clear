@@ -90,3 +90,26 @@ html[data-wide] #fridgeList .card{display:block}
 #placeTabs .place-tab{min-width:0;min-height:44px;text-align:center;color:var(--c-text-2);border:0;padding:0 4px;background:transparent;border-radius:7px}
 #placeTabs .place-tab.on{background:var(--c-own-bg);color:var(--c-own-fg);font-weight:700}
 #placeTabs .place-tab:focus-visible{outline:2px solid var(--c-own-fg);outline-offset:-2px}
+
+/* Floating primary navigation: its center control opens a dialog, not another tab. */
+:root{--tab-h:82px}
+#tabbar{
+  width:min(460px,calc(100% - 24px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px)));
+  min-height:62px;
+  bottom:calc(10px + env(safe-area-inset-bottom,0px));
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) minmax(49px,.9fr) repeat(2,minmax(0,1fr));
+  align-items:center;gap:2px;padding:5px 7px;
+  border:1px solid var(--c-line);border-radius:26px;
+  background:var(--c-surface);box-shadow:var(--shadow-bar),0 2px 12px var(--c-line-2);
+}
+#tabbar .tab{
+  min-width:0;min-height:48px;border-radius:15px;justify-content:center;gap:3px;
+  font-size:10.5px;line-height:1.15;color:var(--c-text-2);white-space:nowrap;
+}
+#tabbar .tab.on{background:var(--c-primary-soft);color:var(--c-own-fg);font-weight:700}
+#tabbar .tab svg{width:21px;height:21px;flex-shrink:0}
+#tabbar .quick-add{
+  width:49px;height:49px;justify-self:center;display:grid;place-items:center;
+  border:0;border-radius:17px;background:var(--c-primary);color:var(--c-on-primary);cursor:pointer;
+}
+#tabbar button:focus-visible{outline:2px solid var(--c-primary);outline-offset:2px}
