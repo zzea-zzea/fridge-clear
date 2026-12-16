@@ -598,6 +598,7 @@
   function openSheet(id) {
     var el = document.getElementById(id);
     if (!el) return;
+    clearTimeout(sheetTimers[id]);
     el.hidden = false;
     void el.offsetWidth;
     el.classList.add('show');
@@ -715,7 +716,7 @@
     if (info.status==='none' && prefs.showEst!==false && parseISO(it.estimatedExpiresAt)) dateBits.push('예상 ~'+fmtMD(it.estimatedExpiresAt));
     var category=isFoodOf(it) ? (GROUP_LABEL[categoryOf(it)] || '기타') : (it.origin==='photo-ai' && it.isFood===null ? '분류 미확인' : '비식재료');
     return '<article class="card'+(checked?' is-sel':'')+'" data-id="'+esc(it.id)+'" data-state="'+info.status+'">'
-      + '<div class="swipe-bg" aria-hidden="true"><span class="swipe-used">사용 완료 →</span><span class="swipe-waste">← 폐기</span></div>'
+      + '<div class="swipe-bg" aria-hidden="true"><span class="swipe-used">사용 기록 →</span><span class="swipe-waste">← 폐기</span></div>'
       + '<div class="swipe-face inventory-card">'
       + '<div class="thumb" aria-hidden="true">'+photoTag(artOf(it),'thumb-img')+'</div>'
       + '<label class="ck"><input type="checkbox" class="pick-cb" data-id="'+esc(it.id)+'"'+(checked?' checked':'')+' aria-label="'+esc(it.name)+' 선택"><span class="ck-box">'+SVG_CHECK+'</span></label>'
@@ -726,7 +727,6 @@
       + '<span class="tag tag-cat">'+esc(category)+'</span></div>'
       + '<span class="tag tag-state '+expiryClass(it)+'">'+expiryLabel(it)+'</span>'
       + '<p class="card-dates">'+esc(dateBits.join(' · '))+'</p>'
-      + rowControls(it)
       + (it.memo ? '<p class="card-memo">'+esc(it.memo)+'</p>' : '')
       + '</div></article>';
   }
@@ -853,26 +853,29 @@
     if(current) current.focus({preventScroll:true});
   }
 
-  /* ───────── 일부 사용 ───────── */
+  /* ───────── 사용·폐기 수량 ───────── */
   function openUseSheet(id, kind) {
     var it = findItem(id);
-    if (!it) return;
+    if (!it || it.status !== 'active') return;
     useStateId = id;
     useAction = kind === STATUS_DISCARDED ? STATUS_DISCARDED : STATUS_USED;
-    document.getElementById('useTitle').textContent = useAction === STATUS_DISCARDED ? '폐기 수량' : '일부 사용';
-    document.getElementById('useAll').hidden = useAction !== STATUS_DISCARDED;
+    var waste = useAction === STATUS_DISCARDED;
+    document.getElementById('useTitle').textContent = waste ? '폐기 수량' : '사용 수량';
+    document.getElementById('useSub').textContent = waste ? '폐기한 만큼만 입력해 주세요.' : '사용한 만큼 입력하거나 전량을 선택해 주세요.';
     var qty = itemQty(it);
     document.getElementById('useName').textContent = it.name + ' · 현재 ' + qty + itemUnit(it);
     var inp = document.getElementById('useQty');
-    inp.value = Math.min(1,qty); inp.max = qty; inp.min = '0.01'; inp.step = 'any';
+    inp.value = Math.min(1,qty); inp.max = qty; inp.min = '0.01'; inp.step = '0.01';
+    inp.setAttribute('aria-label', waste ? '폐기할 수량' : '사용한 수량');
     document.getElementById('useUnit').textContent = itemUnit(it);
     updateUseHint();
     openSheet('useScrim');
   }
   function useAmount() {
     var it = findItem(useStateId);
-    var value = Number(document.getElementById('useQty').value);
-    return it && isFinite(value) && value >= 0.01 && value <= itemQty(it) ? value : NaN;
+    var raw = Number(document.getElementById('useQty').value);
+    var value = Math.round(raw * 100) / 100;
+    return it && isFinite(value) && Math.abs(raw - value) < 0.000001 && value >= 0.01 && value <= itemQty(it) ? value : NaN;
   }
   function updateUseHint() {
     var it = findItem(useStateId);
@@ -883,19 +886,20 @@
     var hint = document.getElementById('useHint');
     var submit = document.getElementById('useSubmit');
     var waste = useAction === STATUS_DISCARDED;
-    hint.textContent = !isFinite(use) ? '0보다 크고 보유량 이하인 수량을 넣어 주세요.' :
+    hint.textContent = !isFinite(use) ? '보유량 이내로 소수 둘째 자리까지 입력해 주세요.' :
       (left <= 0 ? (waste ? '전부 폐기로 기록돼요.' : '사용 완료로 기록돼요.') :
       (waste ? '폐기 후 ' : '사용 후 ') + left + itemUnit(it) + '가 남아요.');
     if (!waste && urgencyOf(it) === 'over') hint.textContent += ' 소비기한이 지난 재료예요. 섭취를 권장하지 않아요.';
     hint.className = 'hint' + (!isFinite(use) || urgencyOf(it) === 'over' ? ' warn' : '');
-    submit.textContent = waste ? '폐기 확인' : '사용 기록';
+    submit.textContent = waste ? '폐기 확인' : (left === 0 ? '전부 사용 기록' : '일부 사용 기록');
     submit.disabled = !isFinite(use);
     document.getElementById('useMinus').disabled = !isFinite(use) || use <= 0.01;
     document.getElementById('usePlus').disabled = use >= qty;
+    document.getElementById('useAll').disabled = use === qty;
   }
   function submitUse() {
     var it = findItem(useStateId);
-    if (!it) return;
+    if (!it || it.status !== 'active') return;
     var qty = itemQty(it);
     var use = useAmount();
     if (!(use > 0) || use > qty) { toast('보유 수량보다 많이 사용할 수 없어요'); return; }
@@ -2419,21 +2423,9 @@
       }
     });
   }
-  function rowControls(it) {
-    return '<div class="row-controls"><button type="button" class="row-action" data-act="row-partial" data-id="' + esc(it.id) + '"><span>일부 사용</span></button></div>';
-  }
   function swiperDecision(dx,dy,width) {
     var cutoff=Math.min(110,Math.max(65,width*0.24));
     return Math.abs(dx)>=cutoff && Math.abs(dx)>Math.abs(dy)*1.45 ? (dx>0 ? 'used' : 'discarded') : '';
-  }
-  function offerUseDone(id) {
-    var row=findItem(id);
-    if (!row || row.status!=='active') return;
-    if (!confirm((urgencyOf(row)==='over' ? '소비기한이 지났어요. 섭취를 권장하지 않아요. 이미 처리했다면 기록해 주세요.\n' : '') +
-      '‘' + row.name + '’의 남은 수량을 전부 사용 완료로 기록할까요?')) return;
-    recordStock(row,STATUS_USED,itemQty(row),0);
-    renderAll();
-    toast('사용 완료로 기록했어요. 설정에서 복구할 수 있어요.');
   }
   function bindFridgeSwipe() {
     var list=document.getElementById('fridgeList'), drag=null, blockedClick=0;
@@ -2471,7 +2463,7 @@
       if (!d.horizontal || cancel) return;
       blockedClick=performance.now()+300;
       var action=swiperDecision(e.clientX-d.x,e.clientY-d.y,d.card.clientWidth);
-      if (action==='used') offerUseDone(d.card.dataset.id);
+      if (action==='used') openUseSheet(d.card.dataset.id,STATUS_USED);
       if (action==='discarded') openUseSheet(d.card.dataset.id,STATUS_DISCARDED);
     }
     list.addEventListener('pointerup',function(e){finish(e,false);});
@@ -2725,13 +2717,18 @@
     document.getElementById('photoSubmit').addEventListener('click', submitPhotoBatch);
     bindSettings();
     /* 일부 사용 · 보관 위치 */
-    document.getElementById('useMinus').addEventListener('click', function () {
-      var inp = document.getElementById('useQty'); inp.value = String(Math.max(0.01, Math.round((Number(inp.value)-1)*100)/100)); updateUseHint();
-    });
-    document.getElementById('usePlus').addEventListener('click', function () {
-      var it = findItem(useStateId); var qty = it ? itemQty(it) : 1;
-      var inp = document.getElementById('useQty'); inp.value = String(Math.min(qty, Math.round((Number(inp.value)+1)*100)/100)); updateUseHint();
-    });
+    function adjustUseQty(direction) {
+      var it = findItem(useStateId);
+      if (!it) return;
+      var inp = document.getElementById('useQty'), qty = itemQty(it), value = useAmount();
+      var fraction = useAction !== STATUS_DISCARDED && (qty <= 1 || (isFinite(value) && value < 1));
+      var step = fraction ? (qty < 0.1 ? 0.01 : 0.1) : 1;
+      var next = isFinite(value) ? value + direction * step : Math.min(step,qty);
+      inp.value = String(Math.max(0.01, Math.min(qty, Math.round(next * 100) / 100)));
+      updateUseHint();
+    }
+    document.getElementById('useMinus').addEventListener('click', function () { adjustUseQty(-1); });
+    document.getElementById('usePlus').addEventListener('click', function () { adjustUseQty(1); });
     document.getElementById('useQty').addEventListener('input', updateUseHint);
     document.getElementById('useAll').addEventListener('click', function () { var it=findItem(useStateId); if (it) document.getElementById('useQty').value=String(itemQty(it)); updateUseHint(); });
     document.getElementById('useSubmit').addEventListener('click', submitUse);
@@ -2905,9 +2902,8 @@
       else if (act === 'menu-place-direct') {
         closeSheet('menuScrim'); changeRowPlace(state.menuId,t.dataset.to,false);
       }
-      else if (act === 'row-partial') openUseSheet(t.getAttribute('data-id'));
       else if (act === 'menu-waste') { closeSheet('menuScrim'); openUseSheet(state.menuId,STATUS_DISCARDED); }
-      else if (act === 'menu-used') { closeSheet('menuScrim'); offerUseDone(state.menuId); }
+      else if (act === 'menu-used') { closeSheet('menuScrim'); openUseSheet(state.menuId,STATUS_USED); }
       else if (act === 'restore') setStatus(t.getAttribute('data-id'), 'active');
     });
 

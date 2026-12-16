@@ -53,7 +53,7 @@ test('existing app exposes four tabs, editable batch, inventory actions; unknown
     console, Intl, Date };
   vm.createContext(canvas);
   vm.runInContext(await text('data.js'),canvas);
-  vm.runInContext(raw.replace("  if (document.readyState === 'loading')","  window.testFunctions={photoItem,settingsDetail,rowControls,recordStock,expiryState,applyPrefs,swiperDecision,nudgeQuantity};\n  if (document.readyState === 'loading')"),canvas);
+  vm.runInContext(raw.replace("  if (document.readyState === 'loading')","  window.testFunctions={photoItem,settingsDetail,cardHTML,recordStock,expiryState,applyPrefs,swiperDecision,nudgeQuantity};\n  if (document.readyState === 'loading')"),canvas);
   const x = canvas.window.testFunctions;
   const item = x.photoItem({name:'두부',quantity:'0.5',unit:'모',suggested_place:'냉장'});
   assert.equal(item.qty,0.5);
@@ -63,8 +63,11 @@ test('existing app exposes four tabs, editable batch, inventory actions; unknown
   assert.equal(item.isFood,null);
   assert.equal(x.expiryState(item).status,'none');
   assert.throws(() => x.photoItem({name:'두부',quantity:'2',unit:'모',suggested_place:'냉장',purchased:'2027-01-10',expires:'2027-01-01'}));
-  assert.match(x.rowControls(item),/data-act="row-partial"/);
-  assert.doesNotMatch(x.rowControls(item),/row-waste|row-used|row-place/);
+  const card = x.cardHTML(item);
+  assert.doesNotMatch(card,/row-partial|row-waste|row-used|row-place|일부 사용/);
+  assert.match(card,/사용 기록 →/);
+  assert.match(html,/data-act="menu-used">사용 기록/);
+  assert.match(html,/id="useAll"[^>]*>전량 선택/);
   assert.match(html,/id="menuPlaces"/);
   assert.equal(x.swiperDecision(145,10,390),'used');
   assert.equal(x.swiperDecision(-145,10,390),'discarded');
@@ -76,6 +79,14 @@ test('existing app exposes four tabs, editable batch, inventory actions; unknown
   assert.match(x.settingsDetail('외부 서비스 연동'),/연동 미지원/);
   x.recordStock(item,'discarded',0.2,0.3);
   assert.equal(JSON.parse(ls.get('naengteol_item:' + item.id)).qty,0.3);
+  x.recordStock(item,'used',0.1,0.2);
+  const partial = JSON.parse(ls.get('naengteol_item:' + item.id));
+  assert.equal(partial.qty,0.2);
+  assert.equal(partial.status,'active');
+  x.recordStock(item,'used',0.2,0);
+  const done = JSON.parse(ls.get('naengteol_item:' + item.id));
+  assert.equal(done.qty,0);
+  assert.equal(done.status,'used');
 });
 
 test('server serves real app, refuses unknown origins and missing key, allows authenticated CORS handshake', async () => {

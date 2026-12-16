@@ -41,7 +41,7 @@
 <title>냉털앱</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232563EB'/%3E%3Cpath d='M32 13l16 9v20l-16 9-16-9V22z' fill='none' stroke='%23fff' stroke-width='4' stroke-linejoin='round'/%3E%3Cpath d='M16 22l16 9 16-9M32 31v20' fill='none' stroke='%23fff' stroke-width='4' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css">
-<link rel="stylesheet" href="v2.css?v=cards-4">
+<link rel="stylesheet" href="v2.css?v=use-5">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#2563eb">
 <meta name="analysis-api" content="">
@@ -133,7 +133,7 @@
 
       <div class="active-filters" id="activeFilters" hidden></div>
 
-      <p class="hint swipe-hint">← 폐기 · 사용 완료 → <span>· 점 3개 메뉴에서도 가능</span></p>
+      <p class="hint swipe-hint">← 폐기 · 사용 기록 → <span>· 점 3개 메뉴에서도 가능</span></p>
       <div class="cards" id="fridgeList"></div>
 
       <div class="empty" id="fridgeEmpty" hidden>
@@ -533,7 +533,7 @@
       <div id="menuPlaces" class="menu-places" role="group" aria-labelledby="menuPlaceLabel"></div>
     </div>
     <div class="menu-list">
-      <button class="menu-row" type="button" data-act="menu-used">사용 완료</button>
+      <button class="menu-row" type="button" data-act="menu-used">사용 기록</button>
       <button class="menu-row" type="button" data-act="menu-waste">폐기</button>
       <button class="menu-row" type="button" data-act="menu-edit">수정</button>
       <button class="menu-row is-danger" type="button" data-act="menu-delete">삭제</button>
@@ -541,14 +541,14 @@
   </div>
 </div>
 
-<!-- ───────── 일부 사용 바텀시트 ───────── -->
+<!-- ───────── 사용·폐기 수량 바텀시트 ───────── -->
 <div class="scrim" id="useScrim" hidden>
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="useTitle">
     <div class="sheet-grip" aria-hidden="true"></div>
     <div class="m-head">
       <div class="tt">
-        <h2 id="useTitle">일부 사용</h2>
-        <p id="useSub">수량을 줄이면 남은 수량이 저장돼요</p>
+        <h2 id="useTitle">사용 수량</h2>
+        <p id="useSub">사용한 만큼 입력하거나 전량을 선택해 주세요.</p>
       </div>
       <button class="icon-btn" type="button" data-close aria-label="닫기">
         <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg>
@@ -559,17 +559,17 @@
       <button class="step-btn" id="useMinus" type="button" aria-label="수량 줄이기">
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 12h12"/></svg>
       </button>
-      <input class="step-input" id="useQty" type="number" inputmode="decimal" min="1" step="1" value="1" aria-label="사용할 수량">
+      <input class="step-input" id="useQty" type="number" inputmode="decimal" min="0.01" step="0.01" value="1" aria-label="사용한 수량" aria-describedby="useHint">
       <span class="step-unit" id="useUnit">개</span>
       <button class="step-btn" id="usePlus" type="button" aria-label="수량 늘리기">
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg>
       </button>
     </div>
-    <button id="useAll" class="btn btn-soft" type="button" hidden>전량 선택</button>
-    <p class="hint" id="useHint">사용 후 1개가 남아요.</p>
+    <button id="useAll" class="btn btn-soft" type="button">전량 선택</button>
+    <p class="hint" id="useHint" role="status">사용 후 1개가 남아요.</p>
     <div class="m-foot">
       <button class="btn btn-ghost" type="button" data-close>취소</button>
-      <button class="btn btn-primary" type="button" id="useSubmit">사용 처리</button>
+      <button class="btn btn-primary" type="button" id="useSubmit">사용 기록</button>
     </div>
   </div>
 </div>
@@ -782,6 +782,6 @@
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
 <script src="data.js"></script>
-<script src="app.js?v=cards-4"></script>
+<script src="app.js?v=use-5"></script>
 </body>
 </html>

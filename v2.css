@@ -18,7 +18,7 @@
 .row-places:before{content:"";position:absolute;inset:8px 0;z-index:-1;border-radius:8px;background:var(--c-line-2)}
 .row-action{font:inherit;display:grid;place-items:center;background:none;color:var(--c-text-2);min-height:44px;padding:0 2px;border:0;border-radius:8px;white-space:nowrap;cursor:pointer}
 .row-action span{min-height:26px;padding:0 4px;border-radius:6px;display:grid;place-items:center;font-size:12px;font-weight:600;line-height:1}
-.row-action[aria-pressed="true"][data-to="fridge"] span,.row-action[data-act="row-partial"] span{background:var(--c-fridge-bg);color:var(--c-fridge-fg)}
+.row-action[aria-pressed="true"][data-to="fridge"] span{background:var(--c-fridge-bg);color:var(--c-fridge-fg)}
 .row-action[aria-pressed="true"][data-to="freezer"] span{background:var(--c-freezer-bg);color:var(--c-freezer-fg)}
 .row-action[aria-pressed="true"][data-to="room"] span{background:var(--c-room-bg);color:var(--c-room-fg)}
 .row-action[data-act="row-used"] span{background:var(--c-fresh-bg);color:var(--c-fresh-fg)}
@@ -118,7 +118,7 @@ html[data-wide] #fridgeList .card{display:block}
 #fridgeList .swipe-face.inventory-card,html[data-wide] #fridgeList .swipe-face.inventory-card{
   --inventory-thumb:58px;
   display:grid;grid-template-columns:var(--inventory-thumb) minmax(0,1fr) max-content;
-  grid-template-rows:minmax(25px,auto) auto minmax(21px,auto) minmax(27px,auto);
+  grid-template-rows:minmax(25px,auto) auto minmax(21px,auto) auto;
   align-items:center;column-gap:10px;row-gap:2px;padding:10px 12px;
 }
 #fridgeList .inventory-card .thumb{
@@ -142,13 +142,10 @@ html[data-wide] #fridgeList .card{display:block}
 #fridgeList .inventory-card .card-tags .tag{font-size:11px}
 #fridgeList .inventory-card .tag-state{grid-area:3/3;justify-self:end;margin:0;font-size:11px}
 #fridgeList .inventory-card .card-dates{
-  grid-area:4/2;min-width:0;margin:0;color:var(--c-text-2);font-size:11px;line-height:1.32;
+  grid-area:4/2/5/4;min-width:0;margin:1px 0 0;color:var(--c-text-2);font-size:11px;line-height:1.32;
 }
-#fridgeList .inventory-card .row-controls{grid-area:4/3;justify-self:end}
-#fridgeList .inventory-card .row-action{min-height:28px;min-width:62px;padding:0}
-#fridgeList .inventory-card .row-action span{
-  min-height:25px;background:var(--c-surface-2);color:var(--c-own-fg);border:1px solid var(--c-line);font-size:11px;padding:0 5px;
-}
+#fridgeList .inventory-card .card-dates:empty{display:none}
+#useAll{margin-top:8px}
 #fridgeList .inventory-card .card-memo{grid-column:2/4;margin:0}
 @media(max-width:360px){
   #fridgeList .swipe-face.inventory-card{--inventory-thumb:52px;column-gap:8px;padding-inline:10px}
