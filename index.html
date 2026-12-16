@@ -107,11 +107,13 @@
         </button>
       </div>
 
-      <div class="place-tabs" id="placeTabs" role="tablist" aria-label="보관 위치">
-        <button class="place-tab on" type="button" role="tab" aria-selected="true" data-place="all">전체</button>
-        <button class="place-tab" type="button" role="tab" aria-selected="false" data-place="fridge">냉장</button>
-        <button class="place-tab" type="button" role="tab" aria-selected="false" data-place="freezer">냉동</button>
-        <button class="place-tab" type="button" role="tab" aria-selected="false" data-place="room">실온</button>
+      <div class="inventory-sticky">
+        <div class="place-tabs" id="placeTabs" role="group" aria-label="보관 위치 필터">
+        <button class="place-tab on" type="button" aria-pressed="true" data-place="all">전체</button>
+        <button class="place-tab" type="button" aria-pressed="false" data-place="fridge">냉장</button>
+        <button class="place-tab" type="button" aria-pressed="false" data-place="freezer">냉동</button>
+        <button class="place-tab" type="button" aria-pressed="false" data-place="room">실온</button>
+      </div>
       </div>
 
       <div class="list-meta">
@@ -135,6 +137,7 @@
 
       <div class="active-filters" id="activeFilters" hidden></div>
 
+      <p class="hint swipe-hint">← 폐기 · 사용 완료 → <span>· 점 3개 메뉴에서도 가능</span></p>
       <div class="cards" id="fridgeList"></div>
 
       <div class="empty" id="fridgeEmpty" hidden>
@@ -525,7 +528,13 @@
         <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg>
       </button>
     </div>
+    <div class="menu-stores">
+      <b id="menuPlaceLabel">보관 위치 변경</b>
+      <div id="menuPlaces" class="menu-places" role="group" aria-labelledby="menuPlaceLabel"></div>
+    </div>
     <div class="menu-list">
+      <button class="menu-row" type="button" data-act="menu-used">사용 완료</button>
+      <button class="menu-row" type="button" data-act="menu-waste">폐기</button>
       <button class="menu-row" type="button" data-act="menu-edit">수정</button>
       <button class="menu-row is-danger" type="button" data-act="menu-delete">삭제</button>
     </div>

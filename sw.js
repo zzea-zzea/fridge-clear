@@ -1,5 +1,5 @@
 'use strict';
-const CACHE = 'fridge-clear-shell-v2-1';
+const CACHE = 'fridge-clear-shell-v2-2';
 const SHELL = ['./','./index.html','./app.js','./data.js','./style.css','./v2.css','./manifest.webmanifest','./images/app-icon.svg','./images/ingredient-placeholder.svg'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL))));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(keys =>

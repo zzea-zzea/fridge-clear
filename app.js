@@ -637,7 +637,7 @@
     Array.prototype.forEach.call(document.querySelectorAll('#placeTabs .place-tab'), function (b) {
       var on = b.getAttribute('data-place') === state.place;
       b.classList.toggle('on', on);
-      b.setAttribute('aria-selected', on ? 'true' : 'false');
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
   }
   function renderToolbar() {
@@ -718,7 +718,7 @@
       dateBits.push('기한 ' + fmtMD(it.expiresAt));
     }
     return '<article class="card' + (checked ? ' is-sel' : '') + '" data-id="' + esc(it.id) + '" data-state="' + info.status + '">'
-      + '<div class="card-main">'
+      + '<div class="swipe-bg" aria-hidden="true"><span class="swipe-used">사용 완료 →</span><span class="swipe-waste">← 폐기</span></div><div class="swipe-face"><div class="card-main">'
       + '<label class="ck"><input type="checkbox" class="pick-cb" data-id="' + esc(it.id) + '"' + (checked ? ' checked' : '') + ' aria-label="' + esc(it.name) + ' 선택"><span class="ck-box">' + SVG_CHECK + '</span></label>'
       + '<div class="thumb" aria-hidden="true">' + photoTag(artOf(it), 'thumb-img') + '</div>'
       + '<div class="card-body">'
@@ -727,13 +727,12 @@
       + '<p class="card-meta">' + esc(metaBits.join(' · ')) + '</p>'
       + '<div class="card-tags">'
       + '<span class="tag tag-place" data-place="' + esc(it.place) + '">' + (PLACE[it.place] || PLACE.fridge) + '</span>'
-      + '<span class="tag tag-cat">' + esc(GROUP_LABEL[categoryOf(it)] || '기타') + '</span>'
       + (isFoodOf(it) ? '' : '<span class="tag tag-nonfood">' + (it.origin === 'photo-ai' && it.isFood === null ? '식재료 여부 미확인' : '비식재료') + '</span>')
       + '<span class="tag tag-state ' + expiryClass(it) + '">' + expiryLabel(it) + '</span>'
       + '</div>'
       + '<p class="card-dates">' + esc(dateBits.join(' · ')) + '</p>'
       + (it.memo ? '<p class="card-memo">' + esc(it.memo) + '</p>' : '')
-      + '</div></div>' + rowControls(it) + '</article>';
+      + '</div></div>' + rowControls(it) + '</div></article>';
   }
   var EMPTY_COPY = {
     all: { title: '냉장고가 비어 있어요', desc: '재료를 추가하면 임박 재료와 오늘의 추천을 챙겨 드려요.' },
@@ -849,7 +848,13 @@
     document.getElementById('menuThumb').innerHTML = photoTag(artOf(it), 'menu-img');
     document.getElementById('menuName').textContent = it.name;
     document.getElementById('menuMeta').textContent = (PLACE[it.place] || '냉장') + ' · ' + itemQty(it) + itemUnit(it) + (isFoodOf(it) ? '' : ' · 비식재료');
+    var group=document.getElementById('menuPlaces');
+    group.innerHTML=['fridge','freezer','room'].map(function(p){
+      return '<button type="button" class="menu-place-option" data-act="menu-place-direct" data-to="'+p+'" aria-pressed="'+(it.place===p)+'">'+PLACE[p]+'</button>';
+    }).join('');
     openSheet('menuScrim');
+    var current=group.querySelector('[aria-pressed="true"]');
+    if(current) current.focus({preventScroll:true});
   }
 
   /* ───────── 일부 사용 ───────── */
@@ -2419,14 +2424,67 @@
     });
   }
   function rowControls(it) {
-    function btn(action,label,to,active) {
-      return '<button type="button" class="row-action" data-act="' + action + '" data-id="' + esc(it.id) + '"' +
-        (to ? ' data-to="' + to + '" aria-pressed="' + active + '"' : '') + '><span>' + label + '</span></button>';
+    return '<div class="row-controls"><button type="button" class="row-action" data-act="row-partial" data-id="' + esc(it.id) + '"><span>일부 사용</span></button></div>';
+  }
+  function swiperDecision(dx,dy,width) {
+    var cutoff=Math.min(110,Math.max(65,width*0.24));
+    return Math.abs(dx)>=cutoff && Math.abs(dx)>Math.abs(dy)*1.45 ? (dx>0 ? 'used' : 'discarded') : '';
+  }
+  function offerUseDone(id) {
+    var row=findItem(id);
+    if (!row || row.status!=='active') return;
+    if (!confirm((urgencyOf(row)==='over' ? '소비기한이 지났어요. 섭취를 권장하지 않아요. 이미 처리했다면 기록해 주세요.\n' : '') +
+      '‘' + row.name + '’의 남은 수량을 전부 사용 완료로 기록할까요?')) return;
+    recordStock(row,STATUS_USED,itemQty(row),0);
+    renderAll();
+    toast('사용 완료로 기록했어요. 설정에서 복구할 수 있어요.');
+  }
+  function bindFridgeSwipe() {
+    var list=document.getElementById('fridgeList'), drag=null, blockedClick=0;
+    function reset() {
+      if (!drag) return null;
+      var d=drag; drag=null;
+      d.card.classList.remove('is-swiping');
+      d.card.removeAttribute('data-swipe');
+      d.face.style.removeProperty('--drag-x');
+      try { if (d.face.hasPointerCapture(d.id)) d.face.releasePointerCapture(d.id); } catch(e) {}
+      return d;
     }
-    return '<div class="row-controls"><div class="row-places" role="group" aria-label="보관 위치">' +
-      ['fridge','freezer','room'].map(function (p) { return btn('row-place',PLACE[p],p,it.place === p); }).join('') +
-      '</div><div class="row-stock" role="group" aria-label="재고 관리">' +
-      btn('row-partial','일부 사용') + btn('row-used','사용 완료') + btn('row-waste','폐기') + '</div></div>';
+    list.addEventListener('pointerdown',function(e) {
+      if (!e.isPrimary || e.button!==0 || state.bulk || drag || e.target.closest('button,input,label,a,select,textarea')) return;
+      var face=e.target.closest('.swipe-face');
+      if (!face) return;
+      drag={id:e.pointerId,face:face,card:face.closest('.card'),x:e.clientX,y:e.clientY,horizontal:false};
+    });
+    list.addEventListener('pointermove',function(e){
+      if (!drag || drag.id!==e.pointerId) return;
+      var dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+      if (!drag.horizontal) {
+        if (Math.abs(dy)>10 && Math.abs(dy)>=Math.abs(dx)) { reset(); return; }
+        if (Math.abs(dx)<10 || Math.abs(dx)<=Math.abs(dy)*1.35) return;
+        drag.horizontal=true;
+        drag.card.classList.add('is-swiping');
+        try { drag.face.setPointerCapture(e.pointerId); } catch(err) {}
+      }
+      drag.card.dataset.swipe=dx>=0?'used':'discarded';
+      drag.face.style.setProperty('--drag-x',Math.max(-132,Math.min(132,dx))+'px');
+    });
+    function finish(e,cancel) {
+      if (!drag || drag.id!==e.pointerId) return;
+      var d=reset();
+      if (!d.horizontal || cancel) return;
+      blockedClick=performance.now()+300;
+      var action=swiperDecision(e.clientX-d.x,e.clientY-d.y,d.card.clientWidth);
+      if (action==='used') offerUseDone(d.card.dataset.id);
+      if (action==='discarded') openUseSheet(d.card.dataset.id,STATUS_DISCARDED);
+    }
+    list.addEventListener('pointerup',function(e){finish(e,false);});
+    list.addEventListener('pointercancel',function(e){finish(e,true);});
+    list.addEventListener('lostpointercapture',function(e){if(drag && e.target===drag.face) finish(e,true);});
+    list.addEventListener('pointerleave',function(e){if(drag && !drag.horizontal) finish(e,true);});
+    list.addEventListener('click',function(e){
+      if(performance.now()<blockedClick && e.detail!==0) {e.preventDefault();e.stopImmediatePropagation();}
+    },true);
   }
   function changeRowPlace(id,to,undo) {
     var it = findItem(id);
@@ -2672,11 +2730,11 @@
     bindSettings();
     /* 일부 사용 · 보관 위치 */
     document.getElementById('useMinus').addEventListener('click', function () {
-      var inp = document.getElementById('useQty'); inp.value = String(Math.max(0.01, round1(Number(inp.value) - 1))); updateUseHint();
+      var inp = document.getElementById('useQty'); inp.value = String(Math.max(0.01, Math.round((Number(inp.value)-1)*100)/100)); updateUseHint();
     });
     document.getElementById('usePlus').addEventListener('click', function () {
       var it = findItem(useStateId); var qty = it ? itemQty(it) : 1;
-      var inp = document.getElementById('useQty'); inp.value = String(Math.min(qty, round1(Number(inp.value) + 1))); updateUseHint();
+      var inp = document.getElementById('useQty'); inp.value = String(Math.min(qty, Math.round((Number(inp.value)+1)*100)/100)); updateUseHint();
     });
     document.getElementById('useQty').addEventListener('input', updateUseHint);
     document.getElementById('useAll').addEventListener('click', function () { var it=findItem(useStateId); if (it) document.getElementById('useQty').value=String(itemQty(it)); updateUseHint(); });
@@ -2848,16 +2906,12 @@
           selected.status = 'deleted'; selected.deletedAt = Date.now(); saveItem(selected); closeSheet('menuScrim'); renderAll(); toast('삭제했어요. 설정에서 복구할 수 있어요.');
         }
       }
-      else if (act === 'row-place') changeRowPlace(t.getAttribute('data-id'), t.getAttribute('data-to'), false);
-      else if (act === 'row-partial') openUseSheet(t.getAttribute('data-id'));
-      else if (act === 'row-waste') openUseSheet(t.getAttribute('data-id'), STATUS_DISCARDED);
-      else if (act === 'row-used') {
-        var row = findItem(t.getAttribute('data-id'));
-        if (row && confirm((urgencyOf(row) === 'over' ? '소비기한이 지난 재료예요. 섭취를 권장하지 않아요. 이미 처리한 경우에만 기록해 주세요.\n' : '') +
-          '‘' + row.name + '’의 남은 수량을 전부 사용 완료로 기록할까요?')) {
-          recordStock(row,STATUS_USED,itemQty(row),0); renderAll(); toast('사용 완료로 기록했어요. 설정에서 복구할 수 있어요.');
-        }
+      else if (act === 'menu-place-direct') {
+        closeSheet('menuScrim'); changeRowPlace(state.menuId,t.dataset.to,false);
       }
+      else if (act === 'row-partial') openUseSheet(t.getAttribute('data-id'));
+      else if (act === 'menu-waste') { closeSheet('menuScrim'); openUseSheet(state.menuId,STATUS_DISCARDED); }
+      else if (act === 'menu-used') { closeSheet('menuScrim'); offerUseDone(state.menuId); }
       else if (act === 'restore') setStatus(t.getAttribute('data-id'), 'active');
     });
 
@@ -2886,6 +2940,51 @@
     dl.innerHTML = INGREDIENTS.map(function (e) { return '<option value="' + esc(e.key) + '"></option>'; }).join('');
   }
 
+  function nudgeQuantity(value,delta,min,max,step) {
+    var current=value==='' ? (isFinite(min) ? min : 0) : Number(value);
+    var result=(isFinite(current)?current:0)+delta*step;
+    return Math.max(min,Math.min(max,Math.round(result*100)/100));
+  }
+  function setupQtySteppers() {
+    var selector='#addQty,#cartQty,#ceQty,#prefsSoon,.cook-q,.reg-q,[data-photo-field="quantity"],[data-photo-field="pack_count"]';
+    function mount(field) {
+      if (field.closest('.qty-stepper')) return;
+      var wrap=document.createElement('span'); wrap.className='qty-stepper';
+      var label=(field.getAttribute('aria-label') || (field.labels && field.labels[0] && field.labels[0].textContent) || '수량').trim();
+      field.parentNode.insertBefore(wrap,field);
+      function button(delta) {
+        var b=document.createElement('button'); b.type='button'; b.className='qty-nudge';
+        b.textContent=delta<0?'−':'+';
+        b.setAttribute('aria-label',label+(delta<0?' 줄이기':' 늘리기'));
+        if(field.id) b.setAttribute('aria-controls',field.id);
+        b.addEventListener('click',function(e){
+          e.preventDefault();
+          if(field.disabled) return;
+          var step=Number(field.step)||1, min=field.min==='' ? 0 : Number(field.min), max=field.max==='' ? Infinity : Number(field.max);
+          if(field.id==='addQty'||field.id==='cartQty'||field.id==='ceQty') min=0.01;
+          if(field.dataset.photoField==='quantity') min=0.01;
+          if(field.dataset.photoField==='pack_count') min=1;
+          var value=nudgeQuantity(field.value,delta,min,max,step);
+          field.value=String(value);
+          field.dispatchEvent(new Event('input',{bubbles:true}));
+          field.dispatchEvent(new Event('change',{bubbles:true}));
+        });
+        return b;
+      }
+      wrap.append(button(-1),field,button(1));
+    }
+    function scan(root) {
+      if (!(root instanceof Element)) return;
+      if (root.matches(selector)) mount(root);
+      root.querySelectorAll(selector).forEach(mount);
+    }
+    scan(document.body);
+    var changes=new MutationObserver(function(records){
+      records.forEach(function(r){r.addedNodes.forEach(scan);});
+    });
+    changes.observe(document.body,{subtree:true,childList:true});
+  }
+
   /* ───────── 시작 ───────── */
   function init() {
     applyPrefs();
@@ -2898,6 +2997,8 @@
     buildDatalist();
     buildCategorySelect();
     bindEvents();
+    bindFridgeSwipe();
+    setupQtySteppers();
     buildFilterOptions();
     document.body.classList.toggle('external-web', EXTERNAL_WEB);
     renderAll();

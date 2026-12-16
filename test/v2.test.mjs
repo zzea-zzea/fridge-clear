@@ -49,7 +49,7 @@ test('existing app exposes four tabs, editable batch, inventory actions; unknown
     console, Intl, Date };
   vm.createContext(canvas);
   vm.runInContext(await text('data.js'),canvas);
-  vm.runInContext(raw.replace("  if (document.readyState === 'loading')","  window.testFunctions={photoItem,settingsDetail,rowControls,recordStock,expiryState,applyPrefs};\n  if (document.readyState === 'loading')"),canvas);
+  vm.runInContext(raw.replace("  if (document.readyState === 'loading')","  window.testFunctions={photoItem,settingsDetail,rowControls,recordStock,expiryState,applyPrefs,swiperDecision,nudgeQuantity};\n  if (document.readyState === 'loading')"),canvas);
   const x = canvas.window.testFunctions;
   const item = x.photoItem({name:'두부',quantity:'0.5',unit:'모',suggested_place:'냉장'});
   assert.equal(item.qty,0.5);
@@ -59,7 +59,16 @@ test('existing app exposes four tabs, editable batch, inventory actions; unknown
   assert.equal(item.isFood,null);
   assert.equal(x.expiryState(item).status,'none');
   assert.throws(() => x.photoItem({name:'두부',quantity:'2',unit:'모',suggested_place:'냉장',purchased:'2027-01-10',expires:'2027-01-01'}));
-  assert.match(x.rowControls(item),/data-act="row-waste"/);
+  assert.match(x.rowControls(item),/data-act="row-partial"/);
+  assert.doesNotMatch(x.rowControls(item),/row-waste|row-used|row-place/);
+  assert.match(html,/id="menuPlaces"/);
+  assert.equal(x.swiperDecision(145,10,390),'used');
+  assert.equal(x.swiperDecision(-145,10,390),'discarded');
+  assert.equal(x.swiperDecision(70,80,390),'');
+  assert.equal(x.swiperDecision(35,0,390),'');
+  assert.equal(x.nudgeQuantity('1.25',1,0.01,10,1),2.25);
+  assert.equal(x.nudgeQuantity('0.2',-1,0.01,10,1),0.01);
+  assert.equal(x.nudgeQuantity('10',1,0.01,10,1),10);
   assert.match(x.settingsDetail('외부 서비스 연동'),/연동 미지원/);
   x.recordStock(item,'discarded',0.2,0.3);
   assert.equal(JSON.parse(ls.get('naengteol_item:' + item.id)).qty,0.3);

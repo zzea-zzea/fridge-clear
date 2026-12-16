@@ -52,3 +52,41 @@
 #photoResults .photo-item input:not([type=checkbox]){font-size:16px}
 @media(max-width:339px){.photo-fields{grid-template-columns:minmax(0,1fr)}}
 @media(min-width:900px){html[data-wide] #fridgeList .card{display:grid;grid-template-columns:minmax(230px,1fr) auto;align-items:center;gap:10px}html[data-wide] .row-controls{margin:0;flex-wrap:nowrap}}
+
+/* Inventory gestures: preserve vertical scrolling and show the action under the card. */
+#fridgeList .card{display:block;position:relative;overflow:hidden;padding:0;isolation:isolate}
+html[data-wide] #fridgeList .card{display:block}
+#fridgeList .swipe-face{position:relative;z-index:1;background:var(--c-surface);padding:8px 10px;min-width:0;touch-action:pan-y pinch-zoom;transform:translateX(var(--drag-x,0px));transition:transform .17s ease-out}
+#fridgeList .is-sel .swipe-face{background:var(--c-primary-soft)}
+#fridgeList .is-swiping .swipe-face{transition:none;user-select:none}
+.swipe-bg{position:absolute;inset:0;display:flex;justify-content:space-between;align-items:center;padding:0 10px;font-size:12px;font-weight:700;background:var(--c-surface)}
+.swipe-bg span{display:none}
+[data-swipe="used"] .swipe-bg{background:var(--c-fresh-bg);color:var(--c-fresh-fg)}
+[data-swipe="discarded"] .swipe-bg{background:var(--c-over-bg);color:var(--c-over-fg);justify-content:flex-end}
+[data-swipe="used"] .swipe-used,[data-swipe="discarded"] .swipe-waste{display:block}
+.swipe-hint{margin:5px 0 8px}
+#fridgeList .row-controls{justify-content:flex-end;margin:0}
+#fridgeList .row-controls .row-action span{background:var(--c-fridge-bg);color:var(--c-fridge-fg)}
+.menu-stores{display:grid;gap:7px;margin:10px 0}
+.menu-places{display:grid;grid-template-columns:repeat(3,minmax(44px,1fr));padding:3px;gap:3px;border-radius:10px;background:var(--c-line-2)}
+.menu-place-option{min-height:44px;border-radius:7px;border:0;background:transparent;color:var(--c-text);font:inherit;cursor:pointer}
+.menu-place-option[aria-pressed="true"][data-to="fridge"]{color:var(--c-fridge-fg);background:var(--c-fridge-bg)}
+.menu-place-option[aria-pressed="true"][data-to="freezer"]{color:var(--c-freezer-fg);background:var(--c-freezer-bg)}
+.menu-place-option[aria-pressed="true"][data-to="room"]{color:var(--c-room-fg);background:var(--c-room-bg)}
+.qty-stepper{display:inline-grid;grid-template-columns:36px minmax(0,1fr) 36px;min-width:0;align-items:stretch;vertical-align:middle;max-width:100%}
+.qty-stepper input{min-width:0;width:100%;border-radius:0;text-align:center;padding-inline:2px;appearance:textfield}
+.qty-stepper input::-webkit-inner-spin-button,.qty-stepper input::-webkit-outer-spin-button{appearance:none;margin:0}
+.qty-nudge{min-height:44px;display:grid;place-items:center;padding:0;border:1px solid var(--c-line);background:var(--c-surface-2);color:var(--c-text);font-weight:700;font-size:18px;cursor:pointer}
+.qty-nudge:first-child{border-radius:8px 0 0 8px;border-right:0}
+.qty-nudge:last-child{border-radius:0 8px 8px 0;border-left:0}
+.cook-qty .qty-stepper{grid-template-columns:28px minmax(32px,1fr) 28px}
+.cook-qty .qty-stepper .cook-q{width:100%}
+@media(min-width:900px){html[data-wide] #fridgeList .swipe-face{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center}}
+@media(prefers-reduced-motion:reduce){#fridgeList .swipe-face{transition:none}}
+
+/* The list-level location filter stays up while inventory cards scroll beneath it. */
+.inventory-sticky{position:sticky;top:0;top:env(safe-area-inset-top,0px);z-index:12;padding:6px 0;background:var(--c-bg);isolation:isolate}
+#placeTabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;margin:0;padding:3px;border:1px solid var(--c-line);border-radius:10px;background:var(--c-surface-2)}
+#placeTabs .place-tab{min-width:0;min-height:44px;text-align:center;color:var(--c-text-2);border:0;padding:0 4px;background:transparent;border-radius:7px}
+#placeTabs .place-tab.on{background:var(--c-own-bg);color:var(--c-own-fg);font-weight:700}
+#placeTabs .place-tab:focus-visible{outline:2px solid var(--c-own-fg);outline-offset:-2px}
