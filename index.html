@@ -144,14 +144,22 @@
         </div>
       </div>
 
-      <button class="history-link" id="historyBtn" type="button">
-        <span class="history-ic" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.4"/><path d="M12 7.6V12l3 1.9"/></svg>
-        </span>
-        <span class="history-txt">사용 완료·폐기 내역</span>
-        <span class="history-count" id="historyCount">0</span>
-        <svg class="history-chev" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
-      </button>
+      <div class="foot-links">
+        <button class="foot-link" id="historyBtn" type="button">
+          <span class="foot-ic" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.4"/><path d="M12 7.6V12l3 1.9"/></svg>
+          </span>
+          <span class="foot-txt">완료·폐기 내역</span>
+          <span class="foot-count" id="historyCount">0</span>
+        </button>
+        <button class="foot-link" id="statsBtn" type="button">
+          <span class="foot-ic" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
+          </span>
+          <span class="foot-txt">냉장고 통계</span>
+          <svg class="foot-chev" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+        </button>
+      </div>
     </section>
 
     <!-- ───────── 탭 2 · 오늘의 추천 ───────── -->
@@ -164,16 +172,18 @@
         </button>
       </div>
 
-      <button class="banner" id="immBanner" type="button" aria-label="임박 재료 보기">
-        <span class="banner-ic" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>
-        </span>
-        <span class="banner-txt">
-          <b id="bannerTitle">임박한 재료를 확인해요</b>
-          <span id="bannerSub">임박한 재료가 있으면 먼저 써요</span>
-        </span>
-        <svg class="banner-chev" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
-      </button>
+      <div class="notice-row" id="expiryNotices">
+        <button class="notice is-over" id="noticeExpired" type="button">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.4"/><path d="M12 7.5v5.2M12 16.4h.01"/></svg>
+          <span class="notice-txt"><b>소비기한이 지난 재료 <em id="noticeExpiredNum">0</em>개</b><small>섭취·요리 사용 금지</small></span>
+          <svg class="notice-chev" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+        </button>
+        <button class="notice is-soon" id="noticeSoon" type="button">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>
+          <span class="notice-txt"><b>7일 이내 임박한 재료 <em id="noticeSoonNum">0</em>개</b><small>먼저 사용해 보세요</small></span>
+          <svg class="notice-chev" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+        </button>
+      </div>
 
       <!-- 선택한 재료로 찾은 레시피 (일괄 관리에서 레시피 링크를 누르면 채워짐) -->
       <section class="pick-section" id="pickSection" hidden aria-label="선택한 재료로 찾은 레시피">
@@ -186,7 +196,7 @@
             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg>
           </button>
         </div>
-        <div class="rec-list" id="pickList"></div>
+        <div class="rec-grid" id="pickList"></div>
         <div class="empty pick-empty" id="pickEmpty" hidden>
           <div class="empty-ic" aria-hidden="true">
             <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6.4"/><path d="M15.8 15.8L20 20M8.5 11h5"/></svg>
@@ -197,12 +207,16 @@
         </div>
       </section>
 
-      <div class="section-head">
-        <h2 class="section-title">지금 만들기 좋은 요리</h2>
+      <div class="rec-toolbar">
+        <div class="rec-filters" id="recFilters">
+          <button class="rf on" type="button" data-filter="all" aria-pressed="true">전체</button>
+          <button class="rf" type="button" data-filter="ready" aria-pressed="false">바로 조리 가능</button>
+          <button class="rf" type="button" data-filter="missing" aria-pressed="false">재료 부족</button>
+        </div>
         <span class="section-note" id="recNote"></span>
       </div>
-      <div class="rec-list" id="recList"></div>
 
+      <div class="rec-grid" id="recList"></div>
       <div class="empty" id="recEmpty" hidden>
         <div class="empty-ic" aria-hidden="true">
           <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 10a5 5 0 0 1 10 0v1h1.5a1.5 1.5 0 0 1 1.5 1.5V19a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19v-6.5A1.5 1.5 0 0 1 5.5 11H7z"/><path d="M9 14.5v2M15 14.5v2"/></svg>
@@ -215,7 +229,7 @@
         </div>
       </div>
 
-      <button class="btn btn-ghost more-btn" id="moreRec" type="button">다른 추천 보기
+      <button class="btn btn-ghost more-btn" id="moreRec" type="button">더 보기
         <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
       </button>
     </section>
@@ -230,23 +244,27 @@
         </button>
       </div>
 
-      <div class="rate-card" id="rateCard">
-        <div class="rate-top">
-          <div>
-            <span class="rate-lab">이번 주 털이율</span>
-            <small class="rate-sub" id="rateSub">사용완료 0 · 폐기 0</small>
-          </div>
-          <b class="rate-pct" id="ratePct">-</b>
-        </div>
-        <div class="rate-bar" id="rateBar" role="progressbar" aria-label="이번 주 냉장고 털이율" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
-          <i class="used" id="rateFillUsed"></i>
-          <i class="waste" id="rateFillWaste"></i>
-        </div>
-        <p class="rate-note" id="rateNote">아직 이번 주 기록이 없어요.</p>
+      <div class="sum-grid shop-sum" id="shopSum" role="group" aria-label="장보기 현황">
+        <button class="sum-card is-on" type="button" data-shop="all" aria-pressed="true">
+          <span class="sum-label">전체</span><b class="sum-num" id="shopAllNum">0</b>
+        </button>
+        <button class="sum-card" type="button" data-shop="planned" aria-pressed="false">
+          <span class="sum-label">구매 예정</span><b class="sum-num" id="shopPlannedNum">0</b>
+        </button>
+        <button class="sum-card" type="button" data-shop="done" aria-pressed="false">
+          <span class="sum-label">구매 완료</span><b class="sum-num" id="shopDoneNum">0</b>
+        </button>
       </div>
 
-      <div class="section-head">
-        <h2 class="section-title">장보기 목록</h2>
+      <div class="shop-total">
+        <div class="st-cell"><span>예상 구매 금액</span><b id="cartEstTotal">0원</b></div>
+        <div class="st-cell"><span>실제 구매 금액</span><b id="cartActTotal">0원</b></div>
+      </div>
+      <p class="hint" id="cartPriceNote"></p>
+
+      <div class="list-meta">
+        <span class="list-count" id="cartCount">0개</span>
+        <button class="tool-btn" id="cartBulkBtn" type="button" aria-pressed="false">일괄 선택</button>
       </div>
 
       <div class="cart-list" id="cartList"></div>
@@ -255,8 +273,8 @@
         <div class="empty-ic" aria-hidden="true">
           <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h2.2l2.2 11.2a1.6 1.6 0 0 0 1.6 1.3h8.6a1.6 1.6 0 0 0 1.6-1.3L21 8H6"/><circle cx="9.5" cy="20" r="1.3"/><circle cx="17.5" cy="20" r="1.3"/></svg>
         </div>
-        <b>장보기 목록이 비어 있어요</b>
-        <p>필요한 재료를 적어 두면 한 번에 주문을 요청할 수 있어요.</p>
+        <b id="cartEmptyTitle">장보기 목록이 비어 있어요</b>
+        <p id="cartEmptyDesc">필요한 재료를 적어 두면 한 번에 주문을 요청할 수 있어요.</p>
         <div class="empty-foot">
           <button class="btn btn-primary" id="cartEmptyAdd" type="button">살 것 추가</button>
         </div>
@@ -276,6 +294,17 @@
       <a class="bulk-btn is-soft" id="bulkRecipe" href="prompt:냉털앱에서 내가 선택한 재료로 레시피 만들어줘.">레시피 만들기</a>
       <button class="bulk-btn" id="bulkUsed" type="button">사용 완료</button>
       <button class="bulk-btn is-danger" id="bulkWasted" type="button">폐기</button>
+    </div>
+  </div>
+
+  <!-- 장보기 일괄 선택 바 -->
+  <div class="bulkbar cartbar" id="cartBulkBar" hidden>
+    <div class="bulk-top">
+      <span class="bulk-count" id="cartBulkCount">0개 선택</span>
+      <button class="bulk-mini" id="cartBulkClear" type="button">해제</button>
+    </div>
+    <div class="bulk-actions">
+      <button class="bulk-btn" id="cartBulkRegister" type="button">선택한 항목 냉장고에 등록</button>
     </div>
   </div>
 
@@ -436,6 +465,12 @@
         </a>
         <p class="hint">사진을 보내면 제품명·수량·단위·소비기한·가격을 읽어 등록해요. 읽지 못한 값은 미등록으로 두고 확인을 요청해요.</p>
 
+        <div class="ext-notice" id="photoExternal" hidden>
+          <b>브라우저에서는 사진 자동 인식이 동작하지 않아요</b>
+          <p>피클 앱 안에서만 사진 자동 인식이 동작합니다. 브라우저에서는 아래 직접 등록을 이용해 주세요.</p>
+          <button class="btn btn-soft" id="photoExternalManual" type="button">직접 등록으로</button>
+        </div>
+
         <div class="review-card">
           <div class="review-head">
             <b>인식 결과 확인</b>
@@ -497,9 +532,22 @@
       <label for="cartName">품목명</label>
       <input class="input" id="cartName" type="text" placeholder="예: 부침가루, 생수, 계란" autocomplete="off">
     </div>
+    <div class="field two-col">
+      <div>
+        <label for="cartQty">수량</label>
+        <input class="input num-input" id="cartQty" type="number" inputmode="decimal" min="0" step="1" value="1">
+      </div>
+      <div>
+        <label for="cartUnit">단위</label>
+        <input class="input" id="cartUnit" type="text" value="개" placeholder="개" maxlength="6" autocomplete="off">
+      </div>
+    </div>
     <div class="field">
-      <label for="cartQty">수량 <span class="opt">(선택)</span></label>
-      <input class="input" id="cartQty" type="text" placeholder="예: 1개, 2L × 6개" autocomplete="off">
+      <label for="cartEst">예상 가격 <span class="opt">(선택)</span></label>
+      <div class="price-wrap">
+        <input class="input" id="cartEst" type="text" inputmode="numeric" placeholder="예: 2,980" autocomplete="off">
+        <span class="price-unit" aria-hidden="true">원</span>
+      </div>
     </div>
     <p class="hint err-text" id="cartErr" hidden>품목명을 입력해 주세요.</p>
     <div class="m-foot">
@@ -663,22 +711,126 @@
   </div>
 </div>
 
-<!-- ───────── 조리 순서 모달 ───────── -->
-<div class="scrim" id="stepsScrim" hidden>
-  <div class="sheet sheet-tall" role="dialog" aria-modal="true" aria-labelledby="stepsTitle">
+<!-- ───────── 레시피 상세 ───────── -->
+<div class="scrim" id="recipeScrim" hidden>
+  <div class="sheet sheet-form sheet-tall" role="dialog" aria-modal="true" aria-labelledby="recipeName">
     <div class="sheet-grip" aria-hidden="true"></div>
     <div class="m-head">
       <div class="tt">
-        <h2 id="stepsTitle">조리 순서</h2>
+        <h2 id="recipeName">요리</h2>
+        <p id="recipeSub"></p>
       </div>
       <button class="icon-btn" type="button" data-close aria-label="닫기">
         <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg>
       </button>
     </div>
-    <div id="stepsBody"></div>
+    <div class="sheet-body" id="recipeBody"></div>
+    <div class="m-foot sheet-foot">
+      <button class="btn btn-ghost" type="button" id="recipeCart">부족 재료 장보기</button>
+      <button class="btn btn-primary" type="button" id="recipeCook">요리 완료</button>
+    </div>
+  </div>
+</div>
+
+<!-- ───────── 요리 완료 · 사용 재료 확인 ───────── -->
+<div class="scrim" id="cookScrim" hidden>
+  <div class="sheet sheet-form sheet-tall" role="dialog" aria-modal="true" aria-labelledby="cookTitle">
+    <div class="sheet-grip" aria-hidden="true"></div>
+    <div class="m-head">
+      <div class="tt">
+        <h2 id="cookTitle">요리 완료</h2>
+        <p id="cookSub">실제 사용한 재료와 수량을 확인해 주세요</p>
+      </div>
+      <button class="icon-btn" type="button" data-close aria-label="닫기">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg>
+      </button>
+    </div>
+    <div class="sheet-body">
+      <div id="cookRows" class="cook-list"></div>
+      <p class="hint" id="cookHint"></p>
+    </div>
+    <div class="m-foot sheet-foot">
+      <button class="btn btn-ghost" type="button" data-close>취소</button>
+      <button class="btn btn-primary" type="button" id="cookSubmit">재고 차감하고 완료</button>
+    </div>
+  </div>
+</div>
+
+<!-- ───────── 장보기 항목 수정 ───────── -->
+<div class="scrim" id="cartEditScrim" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="ceTitle">
+    <div class="sheet-grip" aria-hidden="true"></div>
+    <div class="m-head">
+      <div class="tt"><h2 id="ceTitle">장보기 수정</h2><p id="ceSub">수량·가격·출처를 고칠 수 있어요</p></div>
+      <button class="icon-btn" type="button" data-close aria-label="닫기">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg>
+      </button>
+    </div>
+    <div class="field"><label for="ceName">재료명</label><input class="input" id="ceName" type="text" autocomplete="off"></div>
+    <div class="field two-col">
+      <div><label for="ceQty">수량</label><input class="input num-input" id="ceQty" type="number" inputmode="decimal" min="0" step="1" value="1"></div>
+      <div><label for="ceUnit">단위</label><input class="input" id="ceUnit" type="text" maxlength="6"></div>
+    </div>
+    <div class="field two-col">
+      <div><label for="ceEst">예상 가격</label><div class="price-wrap"><input class="input" id="ceEst" type="text" inputmode="numeric" placeholder="미입력"><span class="price-unit">원</span></div></div>
+      <div><label for="ceAct">실제 가격</label><div class="price-wrap"><input class="input" id="ceAct" type="text" inputmode="numeric" placeholder="미입력"><span class="price-unit">원</span></div></div>
+    </div>
+    <div class="field"><label for="ceSource">출처</label><input class="input" id="ceSource" type="text" maxlength="40" autocomplete="off"></div>
+    <p class="hint err-text" id="ceErr" hidden>재료명을 입력해 주세요.</p>
     <div class="m-foot">
+      <button class="btn btn-danger" type="button" id="ceDelete">삭제</button>
+      <button class="btn btn-primary" type="button" id="ceSubmit">저장</button>
+    </div>
+  </div>
+</div>
+
+<!-- ───────── 구매 완료 항목 냉장고 등록 ───────── -->
+<div class="scrim" id="regScrim" hidden>
+  <div class="sheet sheet-form sheet-tall" role="dialog" aria-modal="true" aria-labelledby="regTitle">
+    <div class="sheet-grip" aria-hidden="true"></div>
+    <div class="m-head">
+      <div class="tt"><h2 id="regTitle">냉장고에 등록</h2><p id="regSub">구매한 수량과 보관 정보를 확인해 주세요</p></div>
+      <button class="icon-btn" type="button" data-close aria-label="닫기">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg>
+      </button>
+    </div>
+    <div class="sheet-body" id="regBody"></div>
+    <div class="m-foot sheet-foot">
+      <button class="btn btn-ghost" type="button" data-close>취소</button>
+      <button class="btn btn-primary" type="button" id="regSubmit">냉장고에 등록</button>
+    </div>
+  </div>
+</div>
+
+<!-- ───────── 냉장고 통계 · 데이터 관리 ───────── -->
+<div class="scrim" id="statsScrim" hidden>
+  <div class="sheet sheet-form sheet-tall" role="dialog" aria-modal="true" aria-labelledby="statsTitle">
+    <div class="sheet-grip" aria-hidden="true"></div>
+    <div class="m-head">
+      <div class="tt"><h2 id="statsTitle">냉장고 통계</h2><p>실제 저장된 재료와 처리 기록으로 계산해요</p></div>
+      <button class="icon-btn" type="button" data-close aria-label="닫기">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg>
+      </button>
+    </div>
+    <div class="sheet-body">
+      <div class="seg-tabs" id="statsTabs" role="tablist" aria-label="통계 기간">
+        <button class="seg-tab on" type="button" role="tab" data-period="week" aria-selected="true">이번 주</button>
+        <button class="seg-tab" type="button" role="tab" data-period="month" aria-selected="false">이번 달</button>
+      </div>
+      <div id="statsBody"></div>
+      <div class="data-manage">
+        <h3 class="f-label">데이터 관리</h3>
+        <p class="hint">재료·장보기·설정 값을 JSON 파일로 내보내고 다시 불러올 수 있어요. 기존 저장 키는 그대로 둡니다.</p>
+        <div class="data-btns">
+          <button class="btn btn-ghost" type="button" id="exportBtn">JSON 내보내기</button>
+          <button class="btn btn-ghost" type="button" id="importBtn">JSON 가져오기</button>
+        </div>
+        <input class="file-input" id="importFile" type="file" accept="application/json,.json">
+        <p class="hint" id="importHint"></p>
+      </div>
+    </div>
+    <div class="m-foot sheet-foot">
       <button class="btn btn-ghost" type="button" data-close>닫기</button>
-      <button class="btn btn-primary" type="button" id="stepsCook">요리 완료 · 재료 차감</button>
     </div>
   </div>
 </div>

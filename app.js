@@ -1,26 +1,24 @@
-/* 냉털앱 — 화면 동작
-   data.js 의 INGREDIENTS · RECIPES · INITIAL_ITEMS 를 읽어
+/* 냉털앱 — 화면 동작 (3차: 추천·상세·요리 완료·장보기·통계)
+   data.js 의 INGREDIENTS · RECIPES · SAMPLE_ITEMS 를 읽어
    localStorage 값(재료·장보기·선택 재료)을 그리고 바꾼다.
 
-   저장 키 (항목마다 따로 — 기존 값 그대로 유지)
+   저장 키
      naengteol_item:<id>  재료 1개 (JSON)
      naengteol_cart:<id>  장보기 1개 (JSON)
-     naengteol_seeded     첫 실행 기본 재료를 채웠는지 ("1")
+     naengteol_seeded     첫 실행 예시를 채웠는지 ("1")
      naengteol_selected_ingredients  레시피 링크를 눌렀을 때 고른 재료 (JSON)
      naengteol_order_request         장보기 요청 링크를 눌렀을 때 담긴 목록 (JSON)
      naengteol_backup_v1             구조 변경 전 원본 백업 (1회)
-     naengteol_migrated_v2           구조 변경을 마쳤다는 표시 (중복 실행 방지)
-     naengteol_photo_draft           채팅에서 인식한 사진 등록 초안 (있으면 확인 화면에 채움)
-   화면 상태(탭·보관 위치·소비기한·분류·정렬)는 sessionStorage 에만 둔다.
-
-   날짜는 모두 한국 시간(Asia/Seoul)의 날짜 단위(YYYY-MM-DD)로만 계산한다. */
+     naengteol_migrated_v2           구조 변경을 마쳤다는 표시
+     naengteol_photo_draft           채팅에서 인식한 사진 등록 초안
+   화면 상태(탭·필터)는 sessionStorage 에만 둔다.
+   날짜는 모두 한국 시간(Asia/Seoul)의 날짜 단위(YYYY-MM-DD). */
 (function () {
   'use strict';
 
   /* ───────── 기본 상수 ───────── */
   var PLACE = { fridge: '냉장', freezer: '냉동', room: '실온' };
   var PLACES = ['all', 'fridge', 'freezer', 'room'];
-  var EXP_LABEL = { own: '전체', over: '경과', soon: '임박', fresh: '여유', none: '기한 미등록' };
   var GROUPS = ['all', 'veg', 'meat', 'fresh', 'fruit', 'kimchi', 'seasoning', 'noodle', 'etc'];
   var CATS = ['veg', 'meat', 'fresh', 'fruit', 'kimchi', 'seasoning', 'noodle', 'etc'];
   var GROUP_LABEL = {
@@ -33,24 +31,24 @@
   var STATUS_USED = 'used';
   var STATUS_DISCARDED = 'discarded';
   var BACKUP_KEY = 'naengteol_backup_v1';
+  var IMPORT_BACKUP_KEY = 'naengteol_backup_import';
   var MIGRATION_FLAG = 'naengteol_migrated_v2';
   var PHOTO_DRAFT_KEY = 'naengteol_photo_draft';
+  var REC_PAGE = 10;
 
-  /* 이름만 보고 명백한 비식재료를 골라낸다 (dbKey 가 없는 기존 데이터용) */
   var NONFOOD_RE = /(약|정$|캡슐|시럽|판피린|드링크|숙취|해소|비타민|영양제|연고|밴드|마스크|세제|휴지|물티슈|생활용품|건전지|화장품|치약|칫솔)/;
 
-  /* 재료명에 함께 적힌 수량·단위를 나눌 때 쓰는 단위 (긴 것부터) */
   var UNIT_WORDS = ['개입', '봉지', '스푼', '인분', '마리', '송이', '포기', '조각', '박스', '세트', '묶음',
     'kg', 'mL', 'ml', '컵', '알', '판', '줄', '단', '첩', '회', '필', '롤', 'L', 'g',
-    '모', '대', '구', '개', '팩', '봉', '병', '통', '캔', '장', '쪽', '줌', '근', '매', '입', '호'];
+    '모', '대', '구', '개', '팩', '봉', '병', '통', '캔', '장', '쪽', '줌', '근', '매', '입', '호',
+    '큰술', '작은술', '꼬집'];
   UNIT_WORDS.sort(function (a, b) { return b.length - a.length; });
   var SPLIT_RE = new RegExp('^(.+?)\\s*(\\d+(?:\\.\\d+)?)\\s*(' + UNIT_WORDS.join('|') + ')$');
 
   var DB = {};
   var ALIAS = [];
   var RECIPE_BY_ID = {};
-  var PICK_WAIT = 700;
-  var REC_WAIT = 700;
+  var RECIPE_DISHES = [];
   var SPLASH_MIN = 900;
 
   INGREDIENTS.forEach(function (e) {
@@ -59,11 +57,14 @@
     (e.aliases || []).forEach(function (a) { ALIAS.push({ t: a, e: e }); });
   });
   ALIAS.sort(function (a, b) { return b.t.length - a.t.length; });
-  RECIPES.forEach(function (r) { RECIPE_BY_ID[r.id] = r; });
+  RECIPES.forEach(function (r) {
+    RECIPE_BY_ID[r.id] = r;
+    if (RECIPE_DISHES.indexOf(r.dish) < 0) RECIPE_DISHES.push(r.dish);
+  });
 
   /* ───────── 작은 도구 ───────── */
   function pad2(n) { return n < 10 ? '0' + n : '' + n; }
-  function fmtISO(d) { return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); }
+  function fmtISO(d) { return d.getUTCFullYear() + '-' + pad2(d.getUTCMonth() + 1) + '-' + pad2(d.getUTCDate()); }
   function parseISO(s) {
     var p = String(s == null ? '' : s).split('-');
     if (p.length !== 3) return null;
@@ -83,6 +84,7 @@
     var p = parseISO(iso);
     return p ? Date.UTC(p.getUTCFullYear(), p.getUTCMonth(), p.getUTCDate()) / 86400000 : null;
   }
+  /* 유효하지 않거나 없는 날짜는 null — 0(오늘)으로 속이지 않는다 */
   function daysBetween(aISO, bISO) {
     var a = dayNum(aISO), b = dayNum(bISO);
     if (a === null || b === null) return null;
@@ -99,14 +101,7 @@
     if (!ts) return '';
     var d = new Date(ts);
     if (isNaN(d.getTime())) return '';
-    try {
-      var s = new Intl.DateTimeFormat('en-CA', {
-        timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit'
-      }).format(d);
-      if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
-    } catch (e) {}
-    var k = new Date(d.getTime() + 9 * 3600000);
-    return k.getUTCFullYear() + '-' + pad2(k.getUTCMonth() + 1) + '-' + pad2(k.getUTCDate());
+    return kstDateOf(d);
   }
   function parsePrice(v) {
     var digits = String(v == null ? '' : v).replace(/[^0-9]/g, '');
@@ -129,6 +124,7 @@
   function newId(prefix) {
     return prefix + '_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
   }
+  function round1(n) { return Math.round(Number(n) * 10) / 10; }
   function clampNum(v, min, max) {
     var n = Number(v);
     if (!isFinite(n)) n = min;
@@ -139,24 +135,27 @@
   }
   function sanitizeUnit(u, fallback) {
     var s = String(u == null ? '' : u).replace(/\s+/g, '');
-    s = s.replace(/[^0-9A-Za-z가-힣%./×]/g, '');
-    if (!s) s = '';
-    s = s.slice(0, 6);
+    s = s.replace(/[^0-9A-Za-z가-힣%./×]/g, '').slice(0, 6);
     return s || fallback || '개';
   }
+  function hashStr(s) {
+    var h = 2166136261;
+    for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return (h >>> 0) / 4294967296;
+  }
 
-  /* ───────── 한국 시간 기준 오늘 ───────── */
-  function kstToday() {
-    var now = new Date();
+  /* ───────── 한국 시간 ───────── */
+  function kstDateOf(d) {
     try {
       var s = new Intl.DateTimeFormat('en-CA', {
         timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit'
-      }).format(now);
+      }).format(d);
       if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
     } catch (e) {}
-    var k = new Date(now.getTime() + 9 * 3600000);
+    var k = new Date(d.getTime() + 9 * 3600000);
     return k.getUTCFullYear() + '-' + pad2(k.getUTCMonth() + 1) + '-' + pad2(k.getUTCDate());
   }
+  function kstToday() { return kstDateOf(new Date()); }
   var TODAY_ISO = kstToday();
   var TODAY_YEAR = +TODAY_ISO.slice(0, 4);
 
@@ -212,7 +211,7 @@
   }
   function saveCartItem(c) { if (!LS.set('naengteol_cart:' + c.id, JSON.stringify(c))) saveFailed = true; }
 
-  /* ───────── 재료 이름 → 기본 데이터 ───────── */
+  /* ───────── 재료 이름 해석 ───────── */
   function resolveIng(text) {
     var s = String(text || '').replace(/\s+/g, ' ').trim();
     if (!s) return null;
@@ -278,38 +277,61 @@
     return groupOf(it);
   }
   function itemQty(it) {
-    var n = Number(it && it.qty);
-    if (!(isFinite(n) && n > 0)) n = Number(it && it.remainingQty);
-    return (isFinite(n) && n > 0) ? Math.round(n * 100) / 100 : 1;
+    var q = it && it.qty;
+    if (q !== null && q !== undefined && q !== '' && isFinite(Number(q)) && Number(q) >= 0) {
+      return Math.round(Number(q) * 100) / 100;
+    }
+    var r = Number(it && it.remainingQty);
+    return (isFinite(r) && r >= 0) ? Math.round(r * 100) / 100 : 1;
   }
   function itemUnit(it) { return (it && it.unit) ? String(it.unit) : '개'; }
-  function hasExpiry(it) { return !!parseISO(it.expiresAt); }
   function itemDDay(it) { return daysBetween(TODAY_ISO, it.expiresAt); }
 
-  /* 소비기한 표기 — D-Day 없이 일수 말로만 */
-  function expiryInfo(it) {
-    if (!hasExpiry(it)) return { st: 'none', text: '미등록' };
+  /* ───────── 소비기한 공통 상태 ─────────
+     expired(지남) · today(당일) · soon(1~7일) · ok(8일 이상) · none(미등록) · invalid(잘못된 날짜) */
+  function expiryState(it) {
+    if (!it || it.expiresAt === null || it.expiresAt === undefined || it.expiresAt === '') {
+      return { status: 'none', diff: null };
+    }
+    if (!parseISO(it.expiresAt)) return { status: 'invalid', diff: null };
     var d = itemDDay(it);
-    if (d === null) return { st: 'none', text: '미등록' };
-    if (d < 0) return { st: 'over', text: (-d) + '일 경과' };
-    if (d === 0) return { st: 'today', text: '오늘까지' };
-    if (d <= 7) return { st: 'soon', text: d + '일 남음' };
-    return { st: 'fresh', text: d + '일 남음' };
+    if (d === null) return { status: 'invalid', diff: null };
+    if (d < 0) return { status: 'expired', diff: d };
+    if (d === 0) return { status: 'today', diff: 0 };
+    if (d <= 7) return { status: 'soon', diff: d };
+    return { status: 'ok', diff: d };
   }
-  function daysLabel(d) {
-    if (d === null || d === undefined) return '미등록';
-    if (d < 0) return (-d) + '일 경과';
-    if (d === 0) return '오늘까지';
-    return d + '일 남음';
+  function expiryLabel(it) {
+    var s = expiryState(it);
+    if (s.status === 'none') return '미등록';
+    if (s.status === 'invalid') return '날짜 확인';
+    if (s.status === 'expired') return (-s.diff) + '일 경과';
+    if (s.status === 'today') return '오늘까지';
+    return s.diff + '일 남음';
   }
-  function itemState(it) {
-    var st = expiryInfo(it).st;
-    return st === 'today' ? 'soon' : st;
+  function expiryClass(it) {
+    var s = expiryState(it).status;
+    if (s === 'expired') return 'st-over';
+    if (s === 'today') return 'st-today';
+    if (s === 'soon') return 'st-soon';
+    if (s === 'ok') return 'st-fresh';
+    return 'st-none';
+  }
+  /* 대시보드·필터용 묶음: over · soon · fresh · none */
+  function urgencyOf(it) {
+    var s = expiryState(it).status;
+    if (s === 'expired') return 'over';
+    if (s === 'today' || s === 'soon') return 'soon';
+    if (s === 'ok') return 'fresh';
+    return 'none';
+  }
+  /* 레시피에 쓸 수 있는 재고인가 — 경과·비식재료 제외 */
+  function usableForRecipe(it) {
+    return !!it && it.status === 'active' && isFoodOf(it) && expiryState(it).status !== 'expired';
   }
   function estExpiryOf(name, ent, place, boughtAtISO) {
     var base = parseISO(boughtAtISO) || parseISO(TODAY_ISO);
-    var days = dbDays(ent || resolveIng(name), place);
-    return fmtISO(addDays(base, days));
+    return fmtISO(addDays(base, dbDays(ent || resolveIng(name), place)));
   }
   function syncQty(it, n) {
     var v = Math.max(0, Math.round(Number(n) * 100) / 100);
@@ -318,7 +340,30 @@
     return v;
   }
 
-  /* ───────── 그림(사진) ───────── */
+  /* ───────── 단위 환산 (같은 단위 계열만 수량 비교) ───────── */
+  var UNIT_FACTOR = {
+    g: { g: 1, kg: 1000 }, kg: { g: 1, kg: 1000 },
+    mL: { mL: 1, L: 1000 }, L: { mL: 1, L: 1000 }, ml: { mL: 1, L: 1000 }
+  };
+  var COUNT_UNITS = ['개', '모', '대', '구', '장', '쪽', '마리', '알', '봉', '팩', '병', '통', '캔', '판', '줄', '입', '매', '송이', '포기', '조각', '묶음', '줌', '근', '컵', '인분', '회', '필', '롤', '단', '첩', '호'];
+  function isCountUnit(u) { return COUNT_UNITS.indexOf(u) >= 0; }
+  function unitFactor(from, to) {
+    if (!from || !to) return null;
+    if (from === to) return 1;
+    var f = UNIT_FACTOR[from];
+    if (f && f[to]) return f[to];
+    if (from === 'ml') return to === 'mL' ? 1 : (to === 'L' ? 0.001 : null);
+    if (from === 'mL') return to === 'ml' ? 1 : (to === 'L' ? 0.001 : null);
+    /* 개는 기본 낱개 단위 — 개/모/대/장처럼 낱개로 세는 단위와 1:1로 본다 */
+    if ((from === '개' || to === '개') && isCountUnit(from) && isCountUnit(to)) return 1;
+    return null;
+  }
+  function fmtQty(q, unit) {
+    var n = Math.round(Number(q) * 10) / 10;
+    return n + (unit || '');
+  }
+
+  /* ───────── 그림 ───────── */
   var SVG_CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
   var SVG_PLUS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg>';
   var SVG_X = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg>';
@@ -349,34 +394,33 @@
   /* ───────── 화면 상태 ───────── */
   var state = {
     tab: 'fridge',
-    place: 'all',
-    exp: 'own',
-    group: 'all',
-    sort: 'exp',
-    q: '',
-    bulk: false,
-    selection: new Set(),
-    menuId: null,
-    recPage: 0,
-    recLoading: false,
-    recTimer: null,
-    pickLoading: false,
-    pickTimer: null,
+    place: 'all', exp: 'own', group: 'all', sort: 'exp', q: '',
+    bulk: false, selection: new Set(), menuId: null,
+    recFilter: 'all', recLimit: REC_PAGE, recSeed: 0, recPrev: '', recForceRotate: false,
+    recLoading: false, recTimer: null, recPage: 0,
+    pickLoading: false, pickTimer: null,
     hist: 'all',
-    items: [],
-    cart: []
+    shopFilter: 'all', shopBulk: false, shopSel: new Set(),
+    cartEditId: null,
+    recipeId: null, recipeServings: 2,
+    cook: { id: null, servings: 2, rows: [], busy: false },
+    regIds: [],
+    statsPeriod: 'week',
+    items: [], cart: []
   };
   var addState = {
     mode: 'add', editId: null, mode2: 'manual',
     place: 'fridge', db: null, cat: '',
     qtyTouched: false, unitTouched: false, placeTouched: false, catTouched: false,
-    photoUrls: []
+    manualExpiry: false, photoUrls: []
   };
   var useStateId = null;
   var placeState = { id: null, place: 'fridge' };
-  var stepsRecipeId = null;
   var toastTimer = null;
   var sheetTimers = {};
+  var EXTERNAL_WEB = !!window.__forceExternalWeb ||
+    location.protocol === 'file:' ||
+    /(^|\.)github\.io$/.test(location.hostname);
 
   function loadUiState() {
     var t = SS.get('naengteol_tab', 'fridge');
@@ -390,6 +434,8 @@
     var s = SS.get('naengteol_sort', 'exp');
     if (s === 'bought') s = 'recent';
     state.sort = SORTS.indexOf(s) >= 0 ? s : 'exp';
+    var rf = SS.get('naengteol_rec_filter', 'all');
+    state.recFilter = ['all', 'ready', 'missing'].indexOf(rf) >= 0 ? rf : 'all';
   }
 
   /* ───────── 로딩 화면 ───────── */
@@ -406,22 +452,22 @@
     }, SPLASH_MIN);
   }
 
-  /* ───────── 첫 실행 기본 재료 ───────── */
+  /* ───────── 첫 실행 예시 (개인 데이터 아님) ───────── */
   function seedIfNeeded() {
     if (LS.get('naengteol_seeded', null) !== null) return;
-    INITIAL_ITEMS.forEach(function (s, i) {
+    (window.SAMPLE_ITEMS || []).forEach(function (s, i) {
       var ent = s.key && DB[s.key] ? DB[s.key] : resolveIng(s.name);
-      var qty = 1;
+      var bought = fmtISO(addDays(parseISO(TODAY_ISO), -(s.boughtAgo || 0)));
+      var exp = fmtISO(addDays(parseISO(TODAY_ISO), (s.expiresIn || 0)));
       var it = {
         id: s.id, name: s.name, dbKey: s.key,
         ingredientName: ent ? ent.key : null,
         category: ent ? groupOf({ dbKey: s.key }) : 'etc',
         isFood: guessIsFood(s.name, ent),
-        place: s.place, boughtAt: s.boughtAt, expiresAt: s.expiresAt || '',
-        estimatedExpiresAt: estExpiryOf(s.name, ent, s.place, s.boughtAt),
-        price: (s.price === undefined ? null : s.price),
-        initialQty: qty, qty: qty, remainingQty: qty, unit: '개',
-        status: 'active', memo: '', origin: 'user',
+        place: s.place, boughtAt: bought, expiresAt: exp,
+        estimatedExpiresAt: estExpiryOf(s.name, ent, s.place, bought),
+        price: null, initialQty: 1, qty: 1, remainingQty: 1, unit: '개',
+        status: 'active', memo: '', origin: 'sample',
         createdAt: Date.now() + i, updatedAt: Date.now() + i
       };
       saveItem(it);
@@ -429,11 +475,12 @@
     LS.set('naengteol_seeded', '1');
   }
 
-  /* ───────── 1회성 구조 변경 (백업 → 항목 보강 → 표시) ───────── */
+  /* ───────── 구조 변경 (백업 → 항목 보강 → 표시) ───────── */
   function migrateItem(o) {
     var ent = entOf(o);
+    var parsedName = splitName(o.name);
     var qty = Number(o.qty);
-    if (!(isFinite(qty) && qty > 0)) qty = 1;
+    if (!(isFinite(qty) && qty > 0)) qty = (parsedName && parsedName.qty > 0) ? parsedName.qty : 1;
     var it = {};
     for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) it[k] = o[k];
     it.ingredientName = o.ingredientName || (ent ? ent.key : (o.dbKey || null));
@@ -442,14 +489,52 @@
     it.initialQty = Number(o.initialQty) > 0 ? Number(o.initialQty) : qty;
     it.qty = qty;
     it.remainingQty = qty;
-    it.unit = o.unit ? String(o.unit) : '개';
+    it.unit = o.unit ? String(o.unit) : (parsedName ? parsedName.unit : '개');
     if (typeof it.memo !== 'string') it.memo = '';
     if (!it.estimatedExpiresAt) it.estimatedExpiresAt = estExpiryOf(o.name, ent, o.place || 'fridge', o.boughtAt);
     it.updatedAt = o.updatedAt || o.createdAt || Date.now();
-    /* 기존 values (expiresAt · boughtAt · price · status) 는 그대로 둔다 */
     return it;
   }
-
+  function migrateCartItem(o) {
+    var it = {};
+    for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) it[k] = o[k];
+    var qty = Number(o.qty);
+    var unit = o.unit ? String(o.unit) : '';
+    if (!(isFinite(qty) && qty > 0)) {
+      var m = String(o.qty == null ? '' : o.qty).match(/^\s*(\d+(?:\.\d+)?)\s*(.*)$/);
+      if (m) { qty = Number(m[1]); unit = unit || m[2] || '개'; }
+      else { qty = 1; unit = unit || '개'; }
+      it.qtyText = String(o.qty == null ? '' : o.qty);
+    }
+    it.qty = qty > 0 ? qty : 1;
+    it.unit = sanitizeUnit(unit, '개');
+    if (it.estPrice === undefined) it.estPrice = null;
+    if (it.actPrice === undefined) it.actPrice = null;
+    it.ingredientKey = o.ingredientKey || (resolveIng(o.name) ? resolveIng(o.name).key : null);
+    it.status = o.status || (o.checked ? 'done' : 'planned');
+    it.checked = it.status !== 'planned';
+    it.source = o.source || '직접 추가';
+    if (it.registeredItemId === undefined) it.registeredItemId = null;
+    it.updatedAt = o.updatedAt || o.createdAt || Date.now();
+    return it;
+  }
+  /* 1·2차에서 이미 구조 변경된 항목의 단위를 이름에서 한 번 더 보정 (수량은 그대로) */
+  var UNIT_FLAG = 'naengteol_migrated_v3';
+  function migrateUnits() {
+    if (LS.get(UNIT_FLAG, '') === '1') return;
+    LS.keys('naengteol_item:').forEach(function (k) {
+      var o;
+      try { o = JSON.parse(LS.get(k, '')); } catch (e) { return; }
+      if (!o || !o.name) return;
+      if (o.unit && o.unit !== '개') return;
+      var p = splitName(o.name);
+      if (!p || p.unit === '개') return;
+      o.unit = p.unit;
+      o.updatedAt = o.updatedAt || Date.now();
+      LS.set(k, JSON.stringify(o));
+    });
+    LS.set(UNIT_FLAG, '1');
+  }
   function migrateData() {
     if (LS.get(MIGRATION_FLAG, '') === '1') return;
     if (LS.get(BACKUP_KEY, null) === null) {
@@ -468,13 +553,20 @@
       var o;
       try { o = JSON.parse(LS.get(k, '')); } catch (e) { return; }
       if (!o || !o.id || !o.name) return;
-      if (!LS.set(k, JSON.stringify(migrateItem(o)))) allOk = false;
+      var m = migrateItem(o);
+      if (!LS.set(k, JSON.stringify(m))) allOk = false;
+    });
+    LS.keys('naengteol_cart:').forEach(function (k) {
+      var o;
+      try { o = JSON.parse(LS.get(k, '')); } catch (e) { return; }
+      if (!o || !o.id || !o.name) return;
+      if (!LS.set(k, JSON.stringify(migrateCartItem(o)))) allOk = false;
     });
     if (allOk) LS.set(MIGRATION_FLAG, '1');
     else saveFailed = true;
   }
 
-  /* ───────── 토스트 ───────── */
+  /* ───────── 토스트 · 시트 ───────── */
   function toast(msg) {
     var t = document.getElementById('toast');
     if (!t) return;
@@ -483,7 +575,7 @@
     var sheetOpen = Array.prototype.some.call(document.querySelectorAll('.scrim'), function (sc) {
       return !sc.hidden && sc.classList.contains('show');
     });
-    var bulkOn = !document.getElementById('bulkBar').hidden;
+    var bulkOn = !document.getElementById('bulkBar').hidden || !document.getElementById('cartBulkBar').hidden;
     var shopOn = !document.getElementById('shopBar').hidden;
     t.classList.toggle('top', sheetOpen);
     t.classList.toggle('up', !sheetOpen && bulkOn);
@@ -496,8 +588,6 @@
       setTimeout(function () { t.hidden = true; }, 220);
     }, 2400);
   }
-
-  /* ───────── 바텀시트 ───────── */
   function openSheet(id) {
     var el = document.getElementById(id);
     if (!el) return;
@@ -518,23 +608,16 @@
     });
   }
 
-  /* ───────── 냉장고 · 요약 ───────── */
-  var EMPTY_COPY = {
-    all: { title: '냉장고가 비어 있어요', desc: '재료를 추가하면 임박 재료와 오늘의 추천을 챙겨 드려요.' },
-    filter: { title: '조건에 맞는 재료가 없어요', desc: '필터를 바꾸거나 초기화하면 다시 볼 수 있어요.' },
-    search: { title: '검색 결과가 없어요', desc: '다른 이름으로 찾아보거나 검색어를 지워 보세요.' }
-  };
-
+  /* ───────── 냉장고 ───────── */
   function activeItems() {
     return state.items.filter(function (it) { return it.status === 'active'; });
   }
-
   function renderSummary() {
     var arr = activeItems();
     var c = { own: arr.length, over: 0, soon: 0, fresh: 0 };
     arr.forEach(function (it) {
-      var st = itemState(it);
-      if (st !== 'none') c[st]++;
+      var u = urgencyOf(it);
+      if (u !== 'none') c[u]++;
     });
     document.getElementById('sumOwnNum').textContent = c.own;
     document.getElementById('sumOverNum').textContent = c.over;
@@ -546,7 +629,6 @@
       b.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
   }
-
   function renderPlaceTabs() {
     Array.prototype.forEach.call(document.querySelectorAll('#placeTabs .place-tab'), function (b) {
       var on = b.getAttribute('data-place') === state.place;
@@ -554,7 +636,6 @@
       b.setAttribute('aria-selected', on ? 'true' : 'false');
     });
   }
-
   function renderToolbar() {
     var sortSel = document.getElementById('sortSel');
     if (sortSel) sortSel.value = state.sort;
@@ -565,42 +646,33 @@
     badge.textContent = n;
     badge.hidden = n === 0;
     document.getElementById('filterBtn').setAttribute('aria-label', n ? '필터 ' + n + '개 적용됨' : '필터');
-    var bulkBtn = document.getElementById('bulkBtn');
-    bulkBtn.setAttribute('aria-pressed', state.bulk ? 'true' : 'false');
+    document.getElementById('bulkBtn').setAttribute('aria-pressed', state.bulk ? 'true' : 'false');
     document.getElementById('searchClear').hidden = !state.q;
     var si = document.getElementById('searchInput');
     if (si.value !== state.q) si.value = state.q;
   }
-
   function renderActiveFilters() {
     var el = document.getElementById('activeFilters');
     var out = [];
-    if (state.exp !== 'own') out.push('<button class="fchip" type="button" data-clear="exp"><span>' + esc(EXP_LABEL[state.exp]) + '</span>' + SVG_X + '</button>');
+    if (state.exp !== 'own') out.push('<button class="fchip" type="button" data-clear="exp"><span>' + esc({ over: '경과', soon: '임박', fresh: '여유', none: '기한 미등록', own: '전체' }[state.exp]) + '</span>' + SVG_X + '</button>');
     if (state.group !== 'all') out.push('<button class="fchip" type="button" data-clear="group"><span>' + esc(GROUP_LABEL[state.group]) + '</span>' + SVG_X + '</button>');
-    if (!out.length) {
-      el.hidden = true;
-      el.innerHTML = '';
-      return;
-    }
+    if (!out.length) { el.hidden = true; el.innerHTML = ''; return; }
     out.push('<button class="fchip reset" type="button" data-clear="all"><span>초기화</span></button>');
     el.innerHTML = out.join('');
     el.hidden = false;
   }
-
   function matchSearch(it) {
     var q = state.q.trim().toLowerCase();
     if (!q) return true;
     var ing = ingNameOf(it).toLowerCase();
     return String(it.name || '').toLowerCase().indexOf(q) >= 0 || ing.indexOf(q) >= 0;
   }
-
   function getFridgeList() {
     var arr = activeItems();
     if (state.place !== 'all') arr = arr.filter(function (it) { return it.place === state.place; });
-    if (state.exp !== 'own') arr = arr.filter(function (it) { return itemState(it) === state.exp; });
+    if (state.exp !== 'own') arr = arr.filter(function (it) { return urgencyOf(it) === state.exp; });
     if (state.group !== 'all') arr = arr.filter(function (it) { return categoryOf(it) === state.group; });
     if (state.q.trim()) arr = arr.filter(matchSearch);
-
     arr.sort(function (a, b) {
       if (state.sort === 'recent') {
         return (b.createdAt || 0) - (a.createdAt || 0) ||
@@ -619,7 +691,7 @@
         if (vb === null) return -1;
         return va - vb || String(a.name || '').localeCompare(String(b.name || ''), 'ko');
       }
-      var ea = hasExpiry(a), eb = hasExpiry(b);
+      var ea = parseISO(a.expiresAt), eb = parseISO(b.expiresAt);
       if (!ea && !eb) return String(a.name || '').localeCompare(String(b.name || ''), 'ko');
       if (!ea) return 1;
       if (!eb) return -1;
@@ -627,21 +699,21 @@
     });
     return arr;
   }
-
   function cardHTML(it) {
-    var info = expiryInfo(it);
+    var info = expiryState(it);
     var checked = state.selection.has(it.id);
     var ing = ingNameOf(it);
     var metaBits = [];
     if (ing && ing !== it.name && String(it.name).indexOf(ing) < 0) metaBits.push(ing);
     metaBits.push(itemQty(it) + itemUnit(it));
     var dateBits = ['구매 ' + fmtMD(it.boughtAt || '')];
-    if (hasExpiry(it)) dateBits.push('기한 ' + fmtMD(it.expiresAt));
-    else {
-      dateBits.push('기한 미등록');
+    if (info.status === 'none' || info.status === 'invalid') {
+      dateBits.push('기한 ' + (info.status === 'invalid' ? '날짜 확인' : '미등록'));
       if (parseISO(it.estimatedExpiresAt)) dateBits.push('예상 ~' + fmtMD(it.estimatedExpiresAt));
+    } else {
+      dateBits.push('기한 ' + fmtMD(it.expiresAt));
     }
-    return '<article class="card' + (checked ? ' is-sel' : '') + '" data-id="' + esc(it.id) + '" data-state="' + info.st + '">'
+    return '<article class="card' + (checked ? ' is-sel' : '') + '" data-id="' + esc(it.id) + '" data-state="' + info.status + '">'
       + '<div class="card-main">'
       + '<label class="ck"><input type="checkbox" class="pick-cb" data-id="' + esc(it.id) + '"' + (checked ? ' checked' : '') + ' aria-label="' + esc(it.name) + ' 선택"><span class="ck-box">' + SVG_CHECK + '</span></label>'
       + '<div class="thumb" aria-hidden="true">' + photoTag(artOf(it), 'thumb-img') + '</div>'
@@ -653,19 +725,22 @@
       + '<span class="tag tag-place" data-place="' + esc(it.place) + '">' + (PLACE[it.place] || PLACE.fridge) + '</span>'
       + '<span class="tag tag-cat">' + esc(GROUP_LABEL[categoryOf(it)] || '기타') + '</span>'
       + (isFoodOf(it) ? '' : '<span class="tag tag-nonfood">비식재료</span>')
-      + '<span class="tag tag-state st-' + info.st + '">' + info.text + '</span>'
+      + '<span class="tag tag-state ' + expiryClass(it) + '">' + expiryLabel(it) + '</span>'
       + '</div>'
       + '<p class="card-dates">' + esc(dateBits.join(' · ')) + '</p>'
       + (it.memo ? '<p class="card-memo">' + esc(it.memo) + '</p>' : '')
       + '</div></div></article>';
   }
-
+  var EMPTY_COPY = {
+    all: { title: '냉장고가 비어 있어요', desc: '재료를 추가하면 임박 재료와 오늘의 추천을 챙겨 드려요.' },
+    filter: { title: '조건에 맞는 재료가 없어요', desc: '필터를 바꾸거나 초기화하면 다시 볼 수 있어요.' },
+    search: { title: '검색 결과가 없어요', desc: '다른 이름으로 찾아보거나 검색어를 지워 보세요.' }
+  };
   function renderFridge() {
     var listEl = document.getElementById('fridgeList');
     var emptyEl = document.getElementById('fridgeEmpty');
     var items = getFridgeList();
     document.getElementById('listCount').textContent = items.length + '개';
-
     if (items.length) {
       emptyEl.hidden = true;
       listEl.innerHTML = items.map(cardHTML).join('');
@@ -683,12 +758,9 @@
     document.getElementById('fridgeEmptyAdd').hidden = filtered;
     document.getElementById('fridgeEmptyReset').hidden = !filtered;
   }
-
   function renderHistoryCount() {
-    var n = state.items.filter(isResolved).length;
-    document.getElementById('historyCount').textContent = n;
+    document.getElementById('historyCount').textContent = state.items.filter(isResolved).length;
   }
-
   function renderErr() {
     var el = document.getElementById('errBanner');
     var txt = document.getElementById('errBannerText');
@@ -703,72 +775,45 @@
     }
   }
 
-  /* ───────── 필터 · 정렬 바꾸기 ───────── */
+  /* ───────── 필터 · 정렬 ───────── */
   function persist() {
     SS.set('naengteol_place', state.place);
     SS.set('naengteol_exp', state.exp);
     SS.set('naengteol_group', state.group);
     SS.set('naengteol_sort', state.sort);
+    SS.set('naengteol_rec_filter', state.recFilter);
   }
   function setPlace(p) {
-    if (PLACES.indexOf(p) < 0) p = 'all';
-    state.place = p;
-    persist();
-    renderPlaceTabs();
-    renderFridge();
+    state.place = PLACES.indexOf(p) >= 0 ? p : 'all';
+    persist(); renderPlaceTabs(); renderFridge();
   }
   function setExp(e) {
-    if (['own', 'over', 'soon', 'fresh', 'none'].indexOf(e) < 0) e = 'own';
-    state.exp = e;
-    persist();
-    renderSummary();
-    renderToolbar();
-    renderActiveFilters();
-    renderFridge();
+    state.exp = ['own', 'over', 'soon', 'fresh', 'none'].indexOf(e) >= 0 ? e : 'own';
+    persist(); renderSummary(); renderToolbar(); renderActiveFilters(); renderFridge();
   }
-  function toggleExp(e) {
-    if (e === 'own') setExp('own');
-    else setExp(state.exp === e ? 'own' : e);
-  }
+  function toggleExp(e) { setExp(e === 'own' ? 'own' : (state.exp === e ? 'own' : e)); }
   function setGroup(g) {
-    if (GROUPS.indexOf(g) < 0) g = 'all';
-    state.group = g;
-    persist();
-    renderToolbar();
-    renderActiveFilters();
-    renderFridge();
+    state.group = GROUPS.indexOf(g) >= 0 ? g : 'all';
+    persist(); renderToolbar(); renderActiveFilters(); renderFridge();
   }
   function setSort(s) {
-    if (SORTS.indexOf(s) < 0) s = 'exp';
-    state.sort = s;
-    persist();
-    renderFridge();
+    state.sort = SORTS.indexOf(s) >= 0 ? s : 'exp';
+    persist(); renderFridge();
   }
   function setSearch(q) {
     state.q = String(q || '');
-    renderToolbar();
-    renderFridge();
+    renderToolbar(); renderFridge();
   }
   function resetFilters() {
-    state.place = 'all';
-    state.exp = 'own';
-    state.group = 'all';
-    state.sort = 'exp';
-    state.q = '';
-    persist();
-    renderPlaceTabs();
-    renderSummary();
-    renderToolbar();
-    renderActiveFilters();
-    renderFridge();
+    state.place = 'all'; state.exp = 'own'; state.group = 'all'; state.sort = 'exp'; state.q = '';
+    persist(); renderPlaceTabs(); renderSummary(); renderToolbar(); renderActiveFilters(); renderFridge();
   }
 
-  /* ───────── 재료 상태 · 수량 ───────── */
+  /* ───────── 재료 상태 ───────── */
   function findItem(id) {
     for (var i = 0; i < state.items.length; i++) if (state.items[i].id === id) return state.items[i];
     return null;
   }
-
   function setStatus(id, st) {
     if (['active', STATUS_USED, STATUS_DISCARDED].indexOf(st) < 0) return;
     var it = findItem(id);
@@ -790,8 +835,6 @@
     else if (st === STATUS_DISCARDED) toast('‘' + nm + '’ 폐기로 기록했어요 · 내역에서 복구할 수 있어요');
     else toast('‘' + nm + '’ 다시 보유 재료로 되돌렸어요');
   }
-
-  /* ───────── 재료 관리 메뉴 ───────── */
   function openMenu(id) {
     var it = findItem(id);
     if (!it) return;
@@ -812,16 +855,14 @@
     var qty = itemQty(it);
     document.getElementById('useName').textContent = it.name + ' · 현재 ' + qty + itemUnit(it);
     var inp = document.getElementById('useQty');
-    inp.value = 1;
-    inp.max = qty;
+    inp.value = 1; inp.max = qty;
     document.getElementById('useUnit').textContent = itemUnit(it);
     updateUseHint();
     openSheet('useScrim');
   }
   function useAmount() {
     var it = findItem(useStateId);
-    var qty = it ? itemQty(it) : 1;
-    return clampNum(document.getElementById('useQty').value, 1, qty);
+    return clampNum(document.getElementById('useQty').value, 1, it ? itemQty(it) : 1);
   }
   function updateUseHint() {
     var it = findItem(useStateId);
@@ -862,12 +903,10 @@
     saveItem(it);
     closeSheet('useScrim');
     renderAll();
-    toast(left <= 0
-      ? '‘' + nm + '’ 사용 완료로 기록했어요'
-      : '‘' + nm + '’ ' + use + unit + ' 사용 · ' + left + unit + ' 남았어요');
+    toast(left <= 0 ? '‘' + nm + '’ 사용 완료로 기록했어요' : '‘' + nm + '’ ' + use + unit + ' 사용 · ' + left + unit + ' 남았어요');
   }
 
-  /* ───────── 보관 위치 변경 (기한은 그대로) ───────── */
+  /* ───────── 보관 위치 변경 (소비기한은 그대로) ───────── */
   function openPlaceSheet(id) {
     var it = findItem(id);
     if (!it) return;
@@ -886,12 +925,16 @@
     var it = findItem(placeState.id);
     var ent = it ? entOf(it) : null;
     var hint = document.getElementById('placeHint');
-    var expTxt = it && hasExpiry(it) ? fmtMD(it.expiresAt) : '미등록';
+    var st = it ? expiryState(it).status : 'none';
+    var expTxt = it && parseISO(it.expiresAt) ? fmtMD(it.expiresAt) : '미등록';
     var est = it ? fmtMD(estExpiryOf(it.name, ent, placeState.place, it.boughtAt)) : '-';
     hint.className = 'hint';
-    if (placeState.place === 'freezer' && ent && !ent.freezable) {
-      hint.textContent = '냉동이 비추천인 재료예요. 소비기한은 그대로 두고 보관 위치만 바꿔요.';
+    if (st === 'expired') {
       hint.className = 'hint warn';
+      hint.textContent = '소비기한이 지난 재료라 냉동 전환을 추천하지 않아요. 기한(' + expTxt + ')은 그대로 유지돼요.';
+    } else if (placeState.place === 'freezer' && ent && !ent.freezable) {
+      hint.className = 'hint warn';
+      hint.textContent = '냉동이 비추천인 재료예요. 소비기한은 그대로 두고 보관 위치만 바꿔요.';
     } else {
       hint.textContent = '소비기한은 바꾸지 않아요 (기한 ' + expTxt + ') · 예상 보관기한 ~' + est;
     }
@@ -903,29 +946,27 @@
     it.place = placeState.place;
     it.placeChangedAt = TODAY_ISO;
     it.updatedAt = Date.now();
-    /* 소비기한(expiresAt)은 절대 바꾸지 않는다 */
+    /* 소비기한(expiresAt)은 절대 바꾸지 않고, 냉동 전환 정보만 따로 기록 */
+    if (placeState.place === 'freezer' && was !== 'freezer') {
+      it.frozenAt = TODAY_ISO;
+      it.estimatedFreezeExpiresAt = estExpiryOf(it.name, entOf(it), 'freezer', TODAY_ISO);
+    }
     saveItem(it);
     closeSheet('placeScrim');
     renderAll();
-    var nm = it.name;
-    toast('‘' + nm + '’ ' + (PLACE[it.place] || '냉장') + '으로 ' + (was === it.place ? '저장했어요' : '옮겼어요') + ' · 기한은 그대로예요');
+    toast('‘' + it.name + '’ ' + (PLACE[it.place] || '냉장') + '으로 ' + (was === it.place ? '저장했어요' : '옮겼어요') + ' · 기한은 그대로예요');
   }
 
   /* ───────── 일괄 관리 ───────── */
   function setBulk(on) {
     state.bulk = !!on;
     if (!state.bulk) state.selection.clear();
-    renderFridge();
-    renderBars();
+    renderFridge(); renderBars();
   }
   function selectedItems() {
-    return state.items.filter(function (it) {
-      return it.status === 'active' && state.selection.has(it.id);
-    });
+    return state.items.filter(function (it) { return it.status === 'active' && state.selection.has(it.id); });
   }
-  function selectedFoodItems() {
-    return selectedItems().filter(isFoodOf);
-  }
+  function selectedFoodItems() { return selectedItems().filter(usableForRecipe); }
   function bulkStatus(st) {
     var arr = selectedItems();
     if (!arr.length) { toast('재료를 먼저 선택해 주세요'); return; }
@@ -940,22 +981,23 @@
     renderAll();
     toast(n + '개를 ' + (st === STATUS_USED ? '사용 완료' : '폐기') + '로 기록했어요');
   }
-
-  /* ───────── 바 (일괄 · 장보기) ───────── */
   function renderBars() {
     var showBulk = state.bulk && state.tab === 'fridge';
-    var bulkBar = document.getElementById('bulkBar');
-    bulkBar.hidden = !showBulk;
+    document.getElementById('bulkBar').hidden = !showBulk;
     document.body.classList.toggle('bulk-on', showBulk);
     var n = state.selection.size;
     document.getElementById('bulkCount').textContent = n + '개 선택';
-    ['bulkUsed', 'bulkWasted'].forEach(function (id) {
-      document.getElementById(id).disabled = n === 0;
-    });
+    ['bulkUsed', 'bulkWasted'].forEach(function (id) { document.getElementById(id).disabled = n === 0; });
     var recipe = document.getElementById('bulkRecipe');
     recipe.classList.toggle('is-off', n === 0);
     recipe.setAttribute('aria-disabled', n === 0 ? 'true' : 'false');
-    document.getElementById('shopBar').hidden = !(state.cart.length > 0 && state.tab === 'shop');
+
+    var showCartBulk = state.shopBulk && state.tab === 'shop';
+    document.getElementById('cartBulkBar').hidden = !showCartBulk;
+    document.body.classList.toggle('cart-bulk-on', showCartBulk);
+    document.getElementById('cartBulkCount').textContent = state.shopSel.size + '개 선택';
+    document.getElementById('cartBulkRegister').disabled = state.shopSel.size === 0;
+    document.getElementById('shopBar').hidden = !(state.cart.length > 0 && state.tab === 'shop' && !showCartBulk);
   }
 
   function saveSelectedIngredients() {
@@ -963,15 +1005,12 @@
     var payload = {
       names: items.map(function (it) { return it.name; }),
       keys: items.map(function (it) { return keyOf(it); }).filter(Boolean),
-      items: items.map(function (it) {
-        return { id: it.id, name: it.name, key: keyOf(it), place: it.place, expiresAt: it.expiresAt };
-      }),
+      items: items.map(function (it) { return { id: it.id, name: it.name, key: keyOf(it), place: it.place, expiresAt: it.expiresAt }; }),
       savedAt: new Date().toISOString()
     };
     LS.set('naengteol_selected_ingredients', JSON.stringify(payload));
     return payload;
   }
-
   function savedSelection() {
     var raw = LS.get('naengteol_selected_ingredients', '');
     if (!raw) return null;
@@ -979,10 +1018,7 @@
     try { o = JSON.parse(raw); } catch (e) { return null; }
     if (!o) return null;
     if (Array.isArray(o)) {
-      var arrKeys = o.map(function (n) {
-        var r = resolveIng(String(n));
-        return r ? r.key : String(n);
-      }).filter(Boolean);
+      var arrKeys = o.map(function (n) { var r = resolveIng(String(n)); return r ? r.key : String(n); }).filter(Boolean);
       if (!arrKeys.length) return null;
       return { names: o.map(String), keys: arrKeys };
     }
@@ -1006,302 +1042,431 @@
     return { names: names, keys: keys };
   }
 
-  /* ───────── 오늘의 추천 (식재료만) ───────── */
-  function rankRecipes(items) {
-    var owned = {}, soon = {};
-    items.filter(isFoodOf).forEach(function (it) {
-      var k = keyOf(it);
-      if (!k) return;
-      owned[k] = true;
-      var d = itemDDay(it);
-      if (d !== null && d <= 3) soon[k] = true;
-    });
-    var out = [];
-    RECIPES.forEach(function (r) {
-      var matched = r.main.filter(function (k) { return owned[k]; });
-      if (!matched.length) return;
-      var missing = r.main.length - matched.length;
-      var imm = matched.filter(function (k) { return soon[k]; }).length;
-      var score = matched.length * 10 + imm * 6 + (missing === 0 ? 8 : 0) - missing * 2;
-      out.push({ r: r, score: score, matched: matched.length, missing: missing });
-    });
-    out.sort(function (a, b) {
-      return b.score - a.score || b.matched - a.matched || a.missing - b.missing || a.r.name.localeCompare(b.r.name, 'ko');
-    });
-    return out.map(function (x) { return x.r; });
-  }
-  function pickRecipesFor(keys) {
-    var set = {};
-    (keys || []).forEach(function (k) {
-      var r = DB[k] ? k : null;
-      if (!r) { var rr = resolveIng(String(k)); r = rr ? rr.key : null; }
-      if (r) set[r] = true;
-    });
-    var out = [];
-    RECIPES.forEach(function (r) {
-      var m = r.main.filter(function (k) { return set[k]; }).length;
-      if (!m) return;
-      out.push({ r: r, m: m, missing: r.main.length - m });
-    });
-    out.sort(function (a, b) { return b.m - a.m || a.missing - b.missing || a.r.name.localeCompare(b.r.name, 'ko'); });
-    return out.map(function (x) { return x.r; });
-  }
-  function skeletonHTML(n, caption) {
-    var out = '';
-    if (caption) out += '<div class="sk-cap" role="status"><span class="spin" aria-hidden="true"></span>' + esc(caption) + '</div>';
-    for (var i = 0; i < n; i++) {
-      out += '<div class="sk-card" aria-hidden="true">'
-        + '<div class="sk-top"><div class="sk sk-art"></div><div class="sk-lines">'
-        + '<div class="sk sk-title"></div>'
-        + '<div class="sk-tags"><span class="sk sk-tag"></span><span class="sk sk-tag"></span></div>'
-        + '<div class="sk sk-row"></div><div class="sk sk-row"></div><div class="sk sk-row short"></div>'
-        + '</div></div><div class="sk sk-btn"></div></div>';
-    }
-    return out;
-  }
-  function recipeCardHTML(r, ctx) {
-    ctx = ctx || {};
-    var activeByKey = {};
+  /* ═════════ 레시피 · 추천 ═════════ */
+  function stockIndex() {
+    var idx = {};
     state.items.forEach(function (it) {
-      if (it.status !== 'active' || !isFoodOf(it)) return;
+      if (!usableForRecipe(it)) return;
       var k = keyOf(it);
       if (!k) return;
-      var d = itemDDay(it);
-      if (d === null) return;
-      if (!(k in activeByKey) || d < activeByKey[k]) activeByKey[k] = d;
+      (idx[k] = idx[k] || []).push(it);
     });
-    var pickSet = {};
-    if (ctx.mode === 'pick') (ctx.selectedKeys || []).forEach(function (k) { pickSet[k] = true; });
-    var haveLabel = ctx.mode === 'pick' ? '선택' : '보유';
-    var ings = r.main.map(function (k) {
-      var has = ctx.mode === 'pick' ? !!pickSet[k] : (k in activeByKey);
-      var d = activeByKey[k];
-      var dd = '';
-      if (has && typeof d === 'number' && d <= 7) {
-        var dcls = d < 0 ? 'st-over' : (d === 0 ? 'st-today' : 'st-soon');
-        dd = '<span class="ing-dday ' + dcls + '">' + esc(daysLabel(d)) + '</span>';
-      }
-      return '<li class="' + (has ? 'have' : 'need') + '">'
-        + '<span class="ic" aria-hidden="true">' + (has ? SVG_CHECK : SVG_PLUS) + '</span>'
-        + '<span class="ing-name">' + esc(k) + '</span>'
-        + '<span class="ing-state">' + (has ? haveLabel : '부족') + '</span>'
-        + dd + '</li>';
-    }).join('');
-    return '<article class="rec-card" data-rid="' + esc(r.id) + '">'
-      + '<div class="rec-top">'
-      + '<button type="button" class="dish" data-act="steps" data-rid="' + esc(r.id) + '" aria-label="' + esc(r.name) + ' 조리 순서 보기">' + photoTag(DISH[r.art] || DISH.stew, 'dish-img') + '</button>'
-      + '<div class="rec-info">'
-      + '<div class="rec-title-row"><h3>' + esc(r.name) + '</h3><button type="button" class="steps-link" data-act="steps" data-rid="' + esc(r.id) + '">조리 순서</button></div>'
-      + '<div class="rec-tags"><span class="tag tag-info">' + r.time + '분</span><span class="tag tag-info">' + r.serves + '인분</span></div>'
-      + '<ul class="rec-ings">' + ings + '</ul>'
-      + '</div></div>'
-      + '<button type="button" class="cook-btn" data-act="cook" data-rid="' + esc(r.id) + '">요리 완료 · 재료 차감</button>'
-      + '</article>';
+    return idx;
   }
-
-  function renderBanner(items) {
-    var el = document.getElementById('immBanner');
-    var title = document.getElementById('bannerTitle');
-    var sub = document.getElementById('bannerSub');
-    var food = items.filter(isFoodOf);
-    var soon = food.filter(function (it) { return itemState(it) === 'soon'; })
-      .sort(function (a, b) { return itemDDay(a) - itemDDay(b); });
-    var over = food.filter(function (it) { return itemState(it) === 'over'; })
-      .sort(function (a, b) { return itemDDay(a) - itemDDay(b); });
-    if (soon.length) {
-      el.classList.remove('calm');
-      title.textContent = '임박한 재료가 있어요!';
-      var parts = soon.slice(0, 2).map(function (it) { return it.name + ' (' + expiryInfo(it).text + ')'; });
-      var txt = parts.join(', ');
-      if (soon.length > 2) txt += ' 외 ' + (soon.length - 2) + '개';
-      if (over.length) txt += ' · 지난 재료 ' + over.length + '개';
-      sub.textContent = txt;
-      el.setAttribute('data-state', 'soon');
-    } else if (over.length) {
-      el.classList.remove('calm');
-      title.textContent = '기한이 지난 재료가 있어요';
-      var oparts = over.slice(0, 2).map(function (it) { return it.name + ' (' + expiryInfo(it).text + ')'; });
-      var otxt = oparts.join(', ');
-      if (over.length > 2) otxt += ' 외 ' + (over.length - 2) + '개';
-      sub.textContent = otxt + ' · 먼저 확인해 보세요';
-      el.setAttribute('data-state', 'over');
-    } else if (food.length) {
-      el.classList.add('calm');
-      title.textContent = '임박한 재료가 없어요';
-      sub.textContent = '지금 재료로 만들 수 있는 추천이에요';
-      el.setAttribute('data-state', 'calm');
-    } else {
-      el.classList.add('calm');
-      title.textContent = '임박한 재료가 없어요';
-      sub.textContent = '냉장고가 비어 있어요 · 재료를 추가해 보세요';
-      el.setAttribute('data-state', 'empty');
+  function planFor(r, servings, idx) {
+    servings = servings || r.servings;
+    var scale = servings / r.servings;
+    function row(x, essential) {
+      var need = round1(x.qty * scale);
+      var lots = (idx[x.key] || []).slice();
+      lots.sort(function (a, b) {
+        var sa = expiryState(a), sb = expiryState(b);
+        var oa = sa.diff === null ? 9e9 : sa.diff;
+        var ob = sb.diff === null ? 9e9 : sb.diff;
+        return oa - ob;
+      });
+      var comparable = false, sum = 0;
+      lots.forEach(function (l) {
+        var f = unitFactor(itemUnit(l), x.unit);
+        if (f !== null) { comparable = true; sum += itemQty(l) * f; }
+      });
+      var satisfied = lots.length > 0 && (comparable ? sum + 1e-9 >= need : true);
+      return {
+        key: x.key, essential: essential, need: need, unit: x.unit, lots: lots,
+        comparable: comparable, owned: round1(sum), satisfied: satisfied
+      };
     }
+    var rows = r.essential.map(function (x) { return row(x, true); })
+      .concat(r.optional.map(function (x) { return row(x, false); }));
+    var ess = rows.filter(function (x) { return x.essential; });
+    var opt = rows.filter(function (x) { return !x.essential; });
+    var totalW = ess.length + opt.length * 0.5;
+    var satW = ess.filter(function (x) { return x.satisfied; }).length + opt.filter(function (x) { return x.satisfied; }).length * 0.5;
+    var pct = totalW ? Math.round((satW / totalW) * 100) : 0;
+    var missing = ess.filter(function (x) { return !x.satisfied; }).length;
+    var expiring = rows.filter(function (x) {
+      return x.lots.some(function (l) { var s = expiryState(l).status; return s === 'today' || s === 'soon'; });
+    }).length;
+    var noExpiry = rows.some(function (x) {
+      return x.lots.some(function (l) { var s = expiryState(l).status; return s === 'none' || s === 'invalid'; });
+    });
+    var ownedEssential = ess.filter(function (x) { return x.lots.length > 0; }).length;
+    return {
+      r: r, servings: servings, scale: scale, rows: rows, ess: ess, opt: opt,
+      pct: pct, missing: missing, ready: missing === 0, expiring: expiring,
+      noExpiry: noExpiry, ownedEssential: ownedEssential,
+      cookable: ess.every(function (x) { return x.satisfied; })
+    };
   }
-
-  function renderPickSection() {
-    var sec = document.getElementById('pickSection');
-    var sel = savedSelection();
-    if (!sel) { sec.hidden = true; return; }
-    sec.hidden = false;
-    var chips = document.getElementById('pickChips');
-    var labels = (sel.names && sel.names.length) ? sel.names : sel.keys;
-    chips.innerHTML = labels.map(function (n) { return '<span class="pick-chip">' + esc(n) + '</span>'; }).join('');
-    var listEl = document.getElementById('pickList');
-    var emptyEl = document.getElementById('pickEmpty');
-    if (state.pickLoading) {
-      listEl.hidden = false;
-      emptyEl.hidden = true;
-      listEl.setAttribute('aria-busy', 'true');
-      listEl.innerHTML = skeletonHTML(2, '선택한 재료로 요리를 찾는 중…');
-      return;
-    }
-    listEl.removeAttribute('aria-busy');
-    var picked = pickRecipesFor(sel.keys);
-    if (!picked.length) {
-      listEl.innerHTML = '';
-      listEl.hidden = true;
-      emptyEl.hidden = false;
-      return;
-    }
-    listEl.hidden = false;
-    emptyEl.hidden = true;
-    listEl.innerHTML = picked.slice(0, 4).map(function (r) {
-      return recipeCardHTML(r, { mode: 'pick', selectedKeys: sel.keys });
-    }).join('');
+  function recVMs() {
+    var idx = stockIndex();
+    return RECIPES.map(function (r) { return planFor(r, r.servings, idx); });
   }
-
+  function cmpRec(a, b) {
+    if (b.expiring !== a.expiring) return b.expiring - a.expiring;
+    if (b.pct !== a.pct) return b.pct - a.pct;
+    if (a.missing !== b.missing) return a.missing - b.missing;
+    if (b.cookable !== a.cookable) return (b.cookable ? 1 : 0) - (a.cookable ? 1 : 0);
+    if (a.r.time !== b.r.time) return a.r.time - b.r.time;
+    return hashStr(a.r.id + ':' + state.recSeed) - hashStr(b.r.id + ':' + state.recSeed);
+  }
+  function recCardHTML(vm) {
+    var r = vm.r;
+    var badge = vm.ready
+      ? '<span class="badge is-ready">바로 조리 가능</span>'
+      : '<span class="badge is-missing">재료 부족</span>';
+    var exp = vm.expiring ? '<span class="badge is-expiring">임박 재료</span>' : '';
+    return '<button type="button" class="rec-card" data-act="recipe" data-rid="' + esc(r.id) + '" aria-label="' + esc(r.name) + ' 상세 보기">'
+      + '<span class="rec-thumb">' + photoTag(DISH[r.art] || DISH.stew, 'dish-img') + '</span>'
+      + '<span class="rec-body">'
+      + '<span class="rec-badges">' + badge + exp + '</span>'
+      + '<span class="rec-name">' + esc(r.name) + '</span>'
+      + '<span class="rec-meta">' + r.time + '분 · ' + r.servings + '인분</span>'
+      + '<span class="rec-gauge" aria-hidden="true"><i style="width:' + vm.pct + '%"></i></span>'
+      + '<span class="rec-foot">충족률 ' + vm.pct + '% · 부족 ' + vm.missing + '개</span>'
+      + '</span></button>';
+  }
+  function renderNotices() {
+    var food = activeItems().filter(isFoodOf);
+    var over = food.filter(function (it) { return expiryState(it).status === 'expired'; }).length;
+    var soon = food.filter(function (it) { var s = expiryState(it).status; return s === 'today' || s === 'soon'; }).length;
+    document.getElementById('noticeExpiredNum').textContent = over;
+    document.getElementById('noticeSoonNum').textContent = soon;
+    document.getElementById('noticeExpired').hidden = over === 0;
+    document.getElementById('noticeSoon').hidden = soon === 0;
+    document.getElementById('expiryNotices').hidden = (over + soon) === 0;
+  }
+  function filterRecs(vms) {
+    if (state.recFilter === 'ready') return vms.filter(function (v) { return v.ready; });
+    if (state.recFilter === 'missing') return vms.filter(function (v) { return !v.ready; });
+    return vms;
+  }
   function renderRec() {
-    var items = activeItems();
-    renderBanner(items);
+    renderNotices();
+    Array.prototype.forEach.call(document.querySelectorAll('#recFilters .rf'), function (x) {
+      var on = x.getAttribute('data-filter') === state.recFilter;
+      x.classList.toggle('on', on);
+      x.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
     renderPickSection();
-    var refreshBtn = document.getElementById('refreshRec');
-    var moreBtn = document.getElementById('moreRec');
     var listEl = document.getElementById('recList');
     var emptyEl = document.getElementById('recEmpty');
-    var noteEl = document.getElementById('recNote');
-    var food = items.filter(isFoodOf);
-    refreshBtn.disabled = state.recLoading || !food.length;
+    var moreBtn = document.getElementById('moreRec');
+    var note = document.getElementById('recNote');
+    var food = activeItems().filter(usableForRecipe);
 
-    if (!items.length) {
-      listEl.innerHTML = '';
-      listEl.hidden = true;
-      emptyEl.hidden = false;
-      document.getElementById('recEmptyTitle').textContent = '냉장고가 비어 있어요';
+    if (!food.length) {
+      listEl.innerHTML = ''; listEl.hidden = true; emptyEl.hidden = false;
+      document.getElementById('recEmptyTitle').textContent = '추천할 식재료가 없어요';
       document.getElementById('recEmptyDesc').textContent = '재료를 추가하면 지금 만들 수 있는 요리를 추천해 드려요.';
       document.getElementById('recEmptyAdd').hidden = false;
       document.getElementById('recAskLink').hidden = true;
       moreBtn.hidden = true;
-      noteEl.textContent = '';
+      note.textContent = '';
       return;
     }
-    var ranked = rankRecipes(items);
-    if (!ranked.length) {
-      listEl.innerHTML = '';
-      listEl.hidden = true;
-      emptyEl.hidden = false;
-      document.getElementById('recEmptyTitle').textContent = '지금 재료로 만들 수 있는 레시피가 없어요';
-      document.getElementById('recEmptyDesc').textContent = '식재료를 조금 더 추가하거나, 보유 재료를 그대로 보내 추천을 요청해 보세요.';
-      document.getElementById('recEmptyAdd').hidden = true;
-      document.getElementById('recAskLink').hidden = false;
+    var vms = recVMs().filter(function (v) { return v.ownedEssential > 0; });
+    vms.sort(cmpRec);
+    if (state.recForceRotate && !state.recLoading) {
+      state.recForceRotate = false;
+      var firstSet = vms.slice(0, REC_PAGE).map(function (v) { return v.r.id; }).sort().join('|');
+      var prevSet = state.recPrev.split('|').sort().join('|');
+      if (vms.length > REC_PAGE && firstSet === prevSet) {
+        vms = vms.slice(REC_PAGE).concat(vms.slice(0, REC_PAGE));
+      }
+    }
+    var filtered = filterRecs(vms);
+    if (!filtered.length) {
+      listEl.innerHTML = ''; listEl.hidden = true; emptyEl.hidden = false;
+      document.getElementById('recEmptyTitle').textContent = state.recFilter === 'ready' ? '바로 조리 가능한 요리가 없어요' : '재료가 부족한 요리가 없어요';
+      document.getElementById('recEmptyDesc').textContent = '필터를 바꾸거나 재료를 추가해 보세요.';
+      document.getElementById('recEmptyAdd').hidden = false;
+      document.getElementById('recAskLink').hidden = true;
       moreBtn.hidden = true;
-      noteEl.textContent = '';
+      note.textContent = '추천 ' + filtered.length + '개';
       return;
     }
     emptyEl.hidden = true;
     listEl.hidden = false;
     if (state.recLoading) {
       listEl.setAttribute('aria-busy', 'true');
-      listEl.innerHTML = skeletonHTML(2, '새로운 요리를 고르는 중…');
-      moreBtn.hidden = false;
-      moreBtn.disabled = true;
-      noteEl.textContent = '불러오는 중…';
+      listEl.innerHTML = skeletonGrid(4, '새로운 요리를 고르는 중…');
+      moreBtn.hidden = true;
+      note.textContent = '불러오는 중…';
       return;
     }
     listEl.removeAttribute('aria-busy');
+    var shown = filtered.slice(0, state.recLimit);
+    listEl.innerHTML = shown.map(recCardHTML).join('');
+    state.recPrev = shown.slice(0, REC_PAGE).map(function (v) { return v.r.id; }).join('|');
+    note.textContent = '추천 ' + filtered.length + '개 · 식재료 ' + food.length + '개 기준';
+    moreBtn.hidden = filtered.length <= state.recLimit;
+    moreBtn.textContent = '더 보기 (' + Math.max(0, filtered.length - state.recLimit) + ')';
     moreBtn.disabled = false;
-    var pageSize = 2;
-    var start = (state.recPage * pageSize) % ranked.length;
-    var picks = [];
-    for (var i = 0; i < Math.min(pageSize, ranked.length); i++) picks.push(ranked[(start + i) % ranked.length]);
-    listEl.innerHTML = picks.map(function (r) { return recipeCardHTML(r, { mode: 'rec' }); }).join('');
-    noteEl.textContent = '식재료 ' + food.length + '개 기준';
-    moreBtn.hidden = ranked.length <= pageSize;
+    var addIcon = document.createElement('span');
+    addIcon.innerHTML = ' <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
+    moreBtn.appendChild(addIcon);
   }
-
-  function startPickFlow() {
-    switchTab('rec');
-    state.pickLoading = true;
-    renderRec();
-    clearTimeout(state.pickTimer);
-    state.pickTimer = setTimeout(function () {
-      state.pickLoading = false;
-      renderRec();
-    }, PICK_WAIT);
+  function skeletonGrid(n, caption) {
+    var out = '<div class="sk-cap" role="status"><span class="spin" aria-hidden="true"></span>' + esc(caption) + '</div>';
+    for (var i = 0; i < n; i++) {
+      out += '<div class="sk-card rec-sk" aria-hidden="true"><div class="sk sk-art"></div><div class="sk sk-title"></div><div class="sk sk-row"></div><div class="sk sk-row short"></div></div>';
+    }
+    return out;
+  }
+  function renderPickSection() {
+    var sec = document.getElementById('pickSection');
+    var sel = savedSelection();
+    if (!sel) { sec.hidden = true; return; }
+    sec.hidden = false;
+    document.getElementById('pickChips').innerHTML = (sel.names.length ? sel.names : sel.keys).map(function (n) { return '<span class="pick-chip">' + esc(n) + '</span>'; }).join('');
+    var listEl = document.getElementById('pickList');
+    var emptyEl = document.getElementById('pickEmpty');
+    var vms = pickRecipesFor(sel.keys);
+    if (!vms.length) {
+      listEl.innerHTML = ''; listEl.hidden = true; emptyEl.hidden = false;
+      return;
+    }
+    listEl.hidden = false; emptyEl.hidden = true;
+    listEl.innerHTML = vms.slice(0, 6).map(recCardHTML).join('');
+  }
+  function pickRecipesFor(keys) {
+    var set = {};
+    (keys || []).forEach(function (k) {
+      var dbk = DB[k] ? k : (resolveIng(String(k)) ? resolveIng(String(k)).key : null);
+      if (dbk) set[dbk] = true;
+    });
+    var idx = stockIndex();
+    return RECIPES.filter(function (r) {
+      return r.essential.some(function (x) { return set[x.key]; });
+    }).map(function (r) {
+      var vm = planFor(r, r.servings, idx);
+      vm.picked = r.essential.filter(function (x) { return set[x.key]; }).length;
+      return vm;
+    }).sort(function (a, b) {
+      return b.picked - a.picked || b.pct - a.pct || a.r.name.localeCompare(b.r.name, 'ko');
+    });
   }
   function refreshRecs() {
     if (state.recLoading) return;
-    if (!activeItems().filter(isFoodOf).length) { toast('식재료를 먼저 추가해 주세요'); return; }
+    if (!activeItems().filter(usableForRecipe).length) { toast('식재료를 먼저 추가해 주세요'); return; }
+    state.recSeed++;
+    state.recLimit = REC_PAGE;
+    state.recForceRotate = true;
     state.recLoading = true;
-    state.recPage = state.recPage + 1;
     renderRec();
     clearTimeout(state.recTimer);
     state.recTimer = setTimeout(function () {
       state.recLoading = false;
       renderRec();
-    }, REC_WAIT);
+    }, 600);
+  }
+  function moreRecs() {
+    state.recLimit += REC_PAGE;
+    renderRec();
   }
 
-  /* ───────── 조리 순서 · 요리 완료 ───────── */
-  function openSteps(rid) {
-    var r = RECIPE_BY_ID[rid];
-    if (!r) return;
-    stepsRecipeId = rid;
-    var activeByKey = {};
-    state.items.forEach(function (it) {
-      if (it.status !== 'active' || !isFoodOf(it)) return;
-      var k = keyOf(it);
-      if (!k) return;
-      if (!activeByKey[k] || itemDDay(it) < itemDDay(activeByKey[k])) activeByKey[k] = it;
-    });
-    var chips = r.main.map(function (k) {
-      var has = !!activeByKey[k];
-      return '<span class="need-chip' + (has ? ' have' : '') + '">' + (has ? SVG_CHECK : '') + esc(k) + (has ? '' : ' · 부족') + '</span>';
-    }).join('');
-    if (r.bonus && r.bonus.length) {
-      chips += r.bonus.map(function (k) { return '<span class="need-chip">+ ' + esc(k) + '</span>'; }).join('');
-    }
-    var steps = r.steps.map(function (s, i) {
-      return '<li><span class="num">' + (i + 1) + '</span><span>' + esc(s) + '</span></li>';
-    }).join('');
-    document.getElementById('stepsBody').innerHTML =
-      '<div class="steps-hero">'
-      + '<div class="dish" aria-hidden="true">' + photoTag(DISH[r.art] || DISH.stew, 'dish-img') + '</div>'
-      + '<div><h3>' + esc(r.name) + '</h3><div class="rec-tags"><span class="tag tag-info">' + r.time + '분</span><span class="tag tag-info">' + r.serves + '인분</span></div></div>'
-      + '</div>'
-      + '<div class="steps-need">' + chips + '</div>'
-      + '<ol class="steps-list">' + steps + '</ol>';
-    openSheet('stepsScrim');
+  /* ───────── 레시피 상세 ───────── */
+  function recipePlanFor(id, servings) {
+    var r = RECIPE_BY_ID[id];
+    if (!r) return null;
+    return planFor(r, servings || r.servings, stockIndex());
   }
-  function cookRecipe(rid) {
-    var r = RECIPE_BY_ID[rid];
+  function openRecipe(id, servings) {
+    var r = RECIPE_BY_ID[id];
     if (!r) return;
-    var usedKeys = [];
-    r.main.forEach(function (k) {
-      var cands = activeItems().filter(function (it) { return isFoodOf(it) && keyOf(it) === k; });
-      if (!cands.length) return;
-      cands.sort(function (a, b) { return itemDDay(a) - itemDDay(b); });
-      var target = cands[0];
-      target.status = STATUS_USED;
-      target.resolvedAt = new Date().toISOString();
-      target.updatedAt = Date.now();
-      saveItem(target);
-      state.selection.delete(target.id);
-      usedKeys.push(k);
+    state.recipeId = id;
+    state.recipeServings = servings || r.servings;
+    renderRecipe();
+    openSheet('recipeScrim');
+  }
+  function servingsControlHTML(vm) {
+    return '<div class="serv-row">'
+      + '<span class="serv-label">인분</span>'
+      + '<button class="step-btn sm" type="button" data-act="serv-dec" aria-label="인분 줄이기"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 12h12"/></svg></button>'
+      + '<b class="serv-num">' + vm.servings + '인분</b>'
+      + '<button class="step-btn sm" type="button" data-act="serv-inc" aria-label="인분 늘리기"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg></button>'
+      + '</div>';
+  }
+  function ingRowHTML(row) {
+    var badge, own;
+    var lotsText = row.lots.slice(0, 2).map(function (l) { return fmtQty(itemQty(l), itemUnit(l)); }).join(' · ');
+    if (!row.lots.length) { badge = '<span class="ing-badge is-none">재고 없음</span>'; own = '보유 없음'; }
+    else if (row.satisfied) { badge = '<span class="ing-badge is-ok">충분</span>'; own = '보유 ' + (row.comparable ? fmtQty(row.owned, row.unit) : lotsText); }
+    else if (!row.comparable) { badge = '<span class="ing-badge is-short">단위 확인</span>'; own = '보유 ' + lotsText + ' · 사용량 확인'; }
+    else { badge = '<span class="ing-badge is-short">부족</span>'; own = '보유 ' + fmtQty(row.owned, row.unit) + ' · ' + fmtQty(Math.max(0, row.need - row.owned), row.unit) + ' 더 필요'; }
+    var lotNote = row.lots.some(function (l) { var s = expiryState(l).status; return s === 'none' || s === 'invalid'; })
+      ? '<span class="ing-warn">기한 미등록</span>' : '';
+    return '<li class="ing-row' + (row.satisfied ? ' is-ok' : (row.lots.length ? ' is-short' : ' is-none')) + '">'
+      + '<span class="ing-main"><b>' + esc(row.key) + '</b>' + (row.essential ? '' : '<em>선택</em>') + lotNote + '</span>'
+      + '<span class="ing-nums">' + fmtQty(row.need, row.unit) + ' 필요 · ' + esc(own) + '</span>'
+      + badge + '</li>';
+  }
+  function renderRecipe() {
+    var vm = recipePlanFor(state.recipeId, state.recipeServings);
+    if (!vm) return;
+    var r = vm.r;
+    document.getElementById('recipeName').textContent = r.name;
+    document.getElementById('recipeSub').textContent = r.dish + ' · ' + r.time + '분 · 기준 ' + r.servings + '인분';
+    var expiredLots = 0;
+    state.items.forEach(function (it) {
+      if (!isFoodOf(it) || it.status !== 'active') return;
+      if (expiryState(it).status !== 'expired') return;
+      if (r.essential.concat(r.optional).some(function (x) { return x.key === keyOf(it); })) expiredLots++;
     });
-    if (!usedKeys.length) { toast('차감할 보유 재료가 없어요'); return; }
-    closeSheet('stepsScrim');
+    var html = '<div class="recipe-hero">' + photoTag(DISH[r.art] || DISH.stew, 'dish-img') + '</div>'
+      + '<div class="recipe-tags"><span class="tag tag-info">' + r.time + '분</span><span class="tag tag-info">' + r.servings + '인분 기준</span><span class="tag tag-cat">' + esc(r.dish) + '</span></div>'
+      + servingsControlHTML(vm)
+      + '<div class="plan-bar"><span class="plan-gauge"><i style="width:' + vm.pct + '%"></i></span><b>' + vm.pct + '%</b></div>'
+      + '<p class="hint plan-hint">충족률은 필수 재료 100%, 선택 재료 50% 가중으로 계산해요. 부족한 필수 재료 ' + vm.missing + '개</p>';
+    if (vm.noExpiry) html += '<div class="warn-banner">소비기한이 미등록된 재료가 있어요. 사용 전에 상태를 확인해 주세요.</div>';
+    if (expiredLots) html += '<div class="warn-banner">기한이 지난 재료 ' + expiredLots + '개는 추천·재료 매칭에서 제외했어요.</div>';
+    html += '<h3 class="f-label">필수 재료</h3><ul class="ing-list">' + vm.ess.map(ingRowHTML).join('') + '</ul>';
+    if (vm.opt.length) html += '<h3 class="f-label">선택 재료</h3><ul class="ing-list">' + vm.opt.map(ingRowHTML).join('') + '</ul>';
+    html += '<h3 class="f-label">조리 순서</h3><ol class="steps-list">' + r.steps.map(function (s, i) {
+      return '<li><span class="num">' + (i + 1) + '</span><span>' + esc(s) + '</span></li>';
+    }).join('') + '</ol>';
+    document.getElementById('recipeBody').innerHTML = html;
+    document.getElementById('recipeCart').textContent = vm.missing ? '부족 재료 ' + vm.missing + '개 장보기' : '장보기 목록 보기';
+    document.getElementById('recipeCart').disabled = false;
+  }
+
+  /* ───────── 요리 완료 · 사용량 확인 ───────── */
+  function openCook() {
+    var vm = recipePlanFor(state.recipeId, state.recipeServings);
+    if (!vm) return;
+    var idxLots = {};
+    state.items.forEach(function (it) {
+      if (!usableForRecipe(it)) return;
+      idxLots[it.id] = it;
+    });
+    var subs = state.items.filter(usableForRecipe).slice();
+    state.cook = {
+      id: vm.r.id, servings: vm.servings, busy: false, rows: vm.rows.map(function (row) {
+        var lots = row.lots.slice();
+        var first = lots.length ? lots[0] : null;
+        var f = first ? unitFactor(itemUnit(first), row.unit) : null;
+        var qty = 0;
+        if (first) {
+          qty = f !== null ? Math.min(row.need, round1(itemQty(first) * f)) : 0;
+          qty = round1(qty);
+        }
+        return {
+          key: row.key, essential: row.essential, need: row.need, unit: row.unit,
+          lots: lots, selectedId: first ? first.id : '', qty: qty, comparable: f !== null,
+          include: first ? true : false, usedAnyway: false
+        };
+      }), subs: subs
+    };
+    document.getElementById('cookSub').textContent = vm.r.name + ' · ' + vm.servings + '인분 · 사용한 재료만 차감해요';
+    renderCook();
+    openSheet('cookScrim');
+  }
+  function cookRowHTML(row, i) {
+    var opts = [];
+    row.lots.forEach(function (l) {
+      opts.push('<option value="' + esc(l.id) + '"' + (row.selectedId === l.id ? ' selected' : '') + '>[재고] ' + esc(l.name) + ' · ' + fmtQty(itemQty(l), itemUnit(l)) + ' · ' + expiryLabel(l) + '</option>');
+    });
+    if (state.cook.subs.length) {
+      opts.push('<option value="" disabled>── 대체 재료 ──</option>');
+      state.cook.subs.forEach(function (s) {
+        if (row.lots.some(function (l) { return l.id === s.id; })) return;
+        opts.push('<option value="' + esc(s.id) + '"' + (row.selectedId === s.id ? ' selected' : '') + '>[대체] ' + esc(s.name) + ' · ' + fmtQty(itemQty(s), itemUnit(s)) + ' · ' + expiryLabel(s) + '</option>');
+      });
+    }
+    var noStock = row.lots.length === 0;
+    return '<div class="cook-row' + (noStock ? ' is-missing' : '') + '" data-idx="' + i + '">'
+      + '<div class="cook-top">'
+      + '<label class="ck-inline"><input type="checkbox" class="cook-inc"' + (row.include ? ' checked' : '') + ' aria-label="' + esc(row.key) + ' 사용"><span class="ck-box">' + SVG_CHECK + '</span></label>'
+      + '<b class="cook-name">' + esc(row.key) + '</b>'
+      + (row.essential ? '<span class="cook-need">필수</span>' : '<span class="cook-need is-opt">선택</span>')
+      + '<span class="cook-need-qty">' + fmtQty(row.need, row.unit) + '</span>'
+      + '</div>'
+      + '<div class="cook-body">'
+      + (noStock
+        ? '<span class="cook-nostock">재고 없음</span><label class="cook-anyway"><input type="checkbox" class="cook-anyway-cb"' + (row.usedAnyway ? ' checked' : '') + '> 실제로 사용함</label>'
+        : '<select class="cook-sel" aria-label="' + esc(row.key) + ' 사용할 재고">' + opts.join('') + '</select>'
+          + '<div class="cook-qty"><input type="number" class="cook-q" min="0" step="0.1" value="' + row.qty + '"><span class="cook-unit">' + esc(row.unit) + '</span></div>')
+      + '</div>'
+      + (noStock ? '' : '<p class="cook-note">' + cookRowNote(row) + '</p>')
+      + '</div>';
+  }
+  function cookRowNote(row) {
+    if (!row.comparable) return '단위가 달라 수량은 그대로 두고 사용 여부만 기록해요.';
+    var lot = null;
+    for (var i = 0; i < state.cook.subs.length; i++) if (state.cook.subs[i].id === row.selectedId) lot = state.cook.subs[i];
+    if (!lot) return '';
+    var f = unitFactor(itemUnit(lot), row.unit);
+    var max = f !== null ? round1(itemQty(lot) * f) : itemQty(lot);
+    return '재고 ' + fmtQty(itemQty(lot), itemUnit(lot)) + ' · 최대 ' + fmtQty(max, row.unit) + '까지 차감';
+  }
+  function updateCookHint() {
+    var deduct = state.cook.rows.filter(function (r) { return r.include && r.selectedId && r.comparable && r.qty > 0; }).length;
+    var missing = state.cook.rows.filter(function (r) { return r.essential && !r.lots.length; }).length;
+    document.getElementById('cookHint').textContent = deduct
+      ? '선택한 ' + deduct + '개 재료의 수량만 차감해요.' + (missing ? ' 재고 없는 필수 재료 ' + missing + '개는 차감하지 않아요.' : '')
+      : '차감할 재고가 없어요. 완료만 기록할 수 있어요.';
+    document.getElementById('cookSubmit').disabled = state.cook.busy;
+  }
+  function renderCook() {
+    document.getElementById('cookRows').innerHTML = state.cook.rows.map(cookRowHTML).join('');
+    updateCookHint();
+  }
+  function submitCook() {
+    if (state.cook.busy) return;
+    if (document.getElementById('cookScrim').hidden) return;
+    state.cook.busy = true;
+    document.getElementById('cookSubmit').disabled = true;
+    var use = {};
+    state.cook.rows.forEach(function (row) {
+      if (!row.include || !row.selectedId) return;
+      if (!row.comparable || !(row.qty > 0)) return;
+      var lot = null;
+      for (var i = 0; i < state.cook.subs.length; i++) if (state.cook.subs[i].id === row.selectedId) lot = state.cook.subs[i];
+      if (!lot) return;
+      var f = unitFactor(itemUnit(lot), row.unit) || 1;
+      var inLotUnit = row.qty / f;
+      use[lot.id] = (use[lot.id] || 0) + inLotUnit;
+    });
+    var changed = 0;
+    Object.keys(use).forEach(function (id) {
+      var it = findItem(id);
+      if (!it || it.status !== 'active') return;
+      var take = Math.min(use[id], itemQty(it));
+      if (take <= 0) return;
+      syncQty(it, itemQty(it) - take);
+      it.updatedAt = Date.now();
+      if (itemQty(it) <= 0) {
+        it.status = STATUS_USED;
+        it.resolvedAt = new Date().toISOString();
+        state.selection.delete(it.id);
+      }
+      saveItem(it);
+      changed++;
+    });
+    var nm = RECIPE_BY_ID[state.cook.id] ? RECIPE_BY_ID[state.cook.id].name : '요리';
+    closeSheet('cookScrim');
+    closeSheet('recipeScrim');
+    state.cook.busy = false;
     renderAll();
-    toast(usedKeys.join(' · ') + ' 사용 완료로 차감했어요');
+    toast(changed ? '‘' + nm + '’ 완료 · 재료 ' + changed + '개 차감했어요' : '‘' + nm + '’ 완료로 기록했어요');
+  }
+  function addMissingToCart() {
+    var vm = recipePlanFor(state.recipeId, state.recipeServings);
+    if (!vm) return;
+    var missing = vm.ess.filter(function (row) { return !row.satisfied; });
+    if (!missing.length) { toast('부족한 필수 재료가 없어요'); return; }
+    var added = 0, merged = 0;
+    missing.forEach(function (row) {
+      var need = round1(row.need - (row.comparable ? row.owned : 0));
+      if (!(need > 0)) need = row.need;
+      var res = addCartItem({ name: row.key, key: row.key, qty: need, unit: row.unit, source: '레시피 · ' + vm.r.name });
+      if (res.created) added++; else if (res.merged) merged++;
+    });
+    closeSheet('recipeScrim');
+    switchTab('shop');
+    renderAll();
+    toast('부족 재료 ' + (added + merged) + '개를 장보기에 담았어요' + (merged ? ' · 기존 목록과 수량을 합쳤어요' : ''));
   }
 
   /* ───────── 사용 완료 · 폐기 내역 ───────── */
@@ -1338,148 +1503,413 @@
         + '</div>';
     }).join('');
   }
-  function openHistory() {
-    renderHistory();
-    openSheet('histScrim');
-  }
+  function openHistory() { renderHistory(); openSheet('histScrim'); }
 
-  /* ───────── 장보기 ───────── */
-  function weekBounds() {
-    var t = parseISO(TODAY_ISO);
-    var dow = (new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), t.getUTCDate())).getUTCDay() + 6) % 7;
-    /* 한국 시간 기준 이번 주 월요일 00:00 */
-    var start = Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), t.getUTCDate() - dow) - 9 * 3600000;
-    return { start: start, end: start + 7 * 86400000 };
+  /* ═════════ 장보기 ═════════ */
+  function findCart(id) {
+    for (var i = 0; i < state.cart.length; i++) if (state.cart[i].id === id) return state.cart[i];
+    return null;
   }
-  function weeklyTally() {
-    var b = weekBounds();
-    var used = 0, wasted = 0;
-    state.items.forEach(function (it) {
-      if (!isResolved(it)) return;
-      var t = Date.parse(it.resolvedAt || '');
-      if (isNaN(t) || t < b.start || t >= b.end) return;
-      if (it.status === STATUS_USED) used++; else wasted++;
+  function cartQty(c) { return Number(c.qty) > 0 ? Math.round(Number(c.qty) * 10) / 10 : 1; }
+  function cartUnit(c) { return c.unit || '개'; }
+  function cartStatus(c) { return c.status === 'registered' ? 'registered' : (c.status === 'done' || c.checked ? 'done' : 'planned'); }
+  function addCartItem(o) {
+    var key = o.key || (resolveIng(o.name) ? resolveIng(o.name).key : null);
+    var unit = sanitizeUnit(o.unit, '개');
+    var exist = state.cart.find(function (c) {
+      if (cartStatus(c) !== 'planned') return false;
+      var ck = c.ingredientKey || (resolveIng(c.name) ? resolveIng(c.name).key : null);
+      return unit === cartUnit(c) && ((key && ck && key === ck) || (!key && c.name === o.name));
     });
-    var total = used + wasted;
-    return { used: used, wasted: wasted, total: total, pct: total ? Math.round(used / total * 100) : null };
-  }
-  function cartRowHTML(c) {
-    return '<div class="cart-row' + (c.checked ? ' done' : '') + '" data-cid="' + esc(c.id) + '">'
-      + '<label class="ck cart-ck"><input type="checkbox" class="cart-cb" data-id="' + esc(c.id) + '"' + (c.checked ? ' checked' : '') + ' aria-label="' + esc(c.name) + ' 장보기 완료"><span class="ck-box">' + SVG_CHECK + '</span></label>'
-      + '<div class="cart-info"><span class="cart-name">' + esc(c.name) + '</span>' + (c.qty ? '<span class="cart-qty">' + esc(c.qty) + '</span>' : '') + '</div>'
-      + '<button type="button" class="cart-del" data-act="cart-del" data-id="' + esc(c.id) + '" aria-label="' + esc(c.name) + ' 삭제">' + SVG_X + '</button>'
-      + '</div>';
+    if (exist) {
+      exist.qty = round1(cartQty(exist) + Number(o.qty || 1));
+      exist.updatedAt = Date.now();
+      if (o.source && exist.source === '직접 추가') exist.source = o.source;
+      saveCartItem(exist);
+      return { merged: true, item: exist };
+    }
+    var c = {
+      id: newId('ct'), name: o.name, ingredientKey: key,
+      qty: round1(Number(o.qty || 1)), unit: unit,
+      estPrice: o.estPrice || null, actPrice: o.actPrice || null,
+      checked: false, status: 'planned', source: o.source || '직접 추가',
+      registeredItemId: null, origin: 'user', createdAt: Date.now(), updatedAt: Date.now()
+    };
+    saveCartItem(c);
+    return { created: true, item: c };
   }
   function renderShop() {
-    var tally = weeklyTally();
-    var pctEl = document.getElementById('ratePct');
-    var subEl = document.getElementById('rateSub');
-    var fillUsed = document.getElementById('rateFillUsed');
-    var fillWaste = document.getElementById('rateFillWaste');
-    var bar = document.getElementById('rateBar');
-    var note = document.getElementById('rateNote');
-    if (tally.total === 0) {
-      pctEl.textContent = '-';
-      pctEl.classList.add('none');
-      fillUsed.style.width = '0%';
-      fillWaste.style.width = '0%';
-      bar.setAttribute('aria-valuenow', '0');
-      bar.setAttribute('aria-valuetext', '기록 없음');
-      subEl.textContent = '사용완료 0 · 폐기 0';
-      note.textContent = '이번 주 기록이 없어요. 재료를 사용 완료·폐기로 표시하면 털이율이 계산돼요.';
-    } else {
-      var usedPct = Math.round(tally.used / tally.total * 100);
-      pctEl.textContent = tally.pct + '%';
-      pctEl.classList.remove('none');
-      fillUsed.style.width = usedPct + '%';
-      fillWaste.style.width = (100 - usedPct) + '%';
-      bar.setAttribute('aria-valuenow', String(tally.pct));
-      bar.setAttribute('aria-valuetext', '사용완료 ' + tally.used + ', 폐기 ' + tally.wasted);
-      subEl.textContent = '사용완료 ' + tally.used + ' · 폐기 ' + tally.wasted;
-      note.textContent = tally.wasted === 0 ? '이번 주 폐기 없이 알뜰하게 다 썼어요!' : '폐기 ' + tally.wasted + '건은 다음엔 임박할 때 미리 써 보세요.';
-    }
+    var all = state.cart.slice().sort(function (a, b) { return (a.createdAt || 0) - (b.createdAt || 0); });
+    var planned = all.filter(function (c) { return cartStatus(c) === 'planned'; });
+    var done = all.filter(function (c) { return cartStatus(c) !== 'planned'; });
+    document.getElementById('shopAllNum').textContent = all.length;
+    document.getElementById('shopPlannedNum').textContent = planned.length;
+    document.getElementById('shopDoneNum').textContent = done.length;
+    Array.prototype.forEach.call(document.querySelectorAll('#shopSum .sum-card'), function (b) {
+      var on = b.getAttribute('data-shop') === state.shopFilter;
+      b.classList.toggle('is-on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    var list = state.shopFilter === 'planned' ? planned : (state.shopFilter === 'done' ? done : all);
+    document.getElementById('cartCount').textContent = list.length + '개';
+
+    var est = 0, estN = 0, act = 0, actN = 0;
+    all.forEach(function (c) { if (Number(c.estPrice) > 0) { est += Number(c.estPrice); estN++; } });
+    done.forEach(function (c) { if (Number(c.actPrice) > 0) { act += Number(c.actPrice); actN++; } });
+    document.getElementById('cartEstTotal').textContent = fmtPrice(est) || '0원';
+    document.getElementById('cartActTotal').textContent = fmtPrice(act) || '0원';
+    var notes = [];
+    var noEst = all.length - estN;
+    var noAct = done.length - actN;
+    if (noEst > 0) notes.push('예상 가격 미입력 ' + noEst + '건');
+    if (noAct > 0) notes.push('실제 가격 미입력 ' + noAct + '건');
+    document.getElementById('cartPriceNote').textContent = notes.length ? notes.join(' · ') + '은 합계에서 제외했어요.' : '';
+
     var listEl = document.getElementById('cartList');
     var emptyEl = document.getElementById('cartEmpty');
-    var cart = state.cart.slice().sort(function (a, b) { return (a.createdAt || 0) - (b.createdAt || 0); });
-    if (!cart.length) {
+    document.getElementById('cartBulkBtn').setAttribute('aria-pressed', state.shopBulk ? 'true' : 'false');
+    if (!list.length) {
       listEl.innerHTML = '';
       listEl.hidden = true;
       emptyEl.hidden = false;
-    } else {
-      emptyEl.hidden = true;
-      listEl.hidden = false;
-      listEl.innerHTML = cart.map(cartRowHTML).join('');
+      var t = state.shopFilter === 'planned' ? '구매 예정인 품목이 없어요' : (state.shopFilter === 'done' ? '구매 완료한 품목이 없어요' : '장보기 목록이 비어 있어요');
+      document.getElementById('cartEmptyTitle').textContent = t;
+      document.getElementById('cartEmptyDesc').textContent = '필요한 재료를 적어 두면 한 번에 주문을 요청할 수 있어요.';
+      return;
     }
+    emptyEl.hidden = true;
+    listEl.hidden = false;
+    listEl.innerHTML = list.map(cartRowHTML).join('');
+  }
+  function cartRowHTML(c) {
+    var st = cartStatus(c);
+    var stateTag = st === 'registered' ? '<span class="cart-state is-registered">등록 완료</span>'
+      : (st === 'done' ? '<span class="cart-state is-done">구매 완료</span>' : '<span class="cart-state is-planned">구매 예정</span>');
+    var priceBits = [];
+    if (Number(c.estPrice) > 0) priceBits.push('예상 ' + fmtPrice(c.estPrice));
+    if (Number(c.actPrice) > 0) priceBits.push('실제 ' + fmtPrice(c.actPrice));
+    var meta = fmtQty(cartQty(c), cartUnit(c)) + (priceBits.length ? ' · ' + priceBits.join(' · ') : '');
+    var canPick = state.shopBulk && st === 'done';
+    return '<div class="cart-row' + (st === 'done' ? ' is-done' : '') + (st === 'registered' ? ' is-reg' : '') + '" data-cid="' + esc(c.id) + '">'
+      + '<label class="ck cart-ck"><input type="checkbox" class="cart-cb" data-id="' + esc(c.id) + '"' + (st !== 'planned' ? ' checked' : '') + (st === 'registered' ? ' disabled' : '') + ' aria-label="' + esc(c.name) + ' 구매 완료"><span class="ck-box">' + SVG_CHECK + '</span></label>'
+      + '<div class="cart-main">'
+      + '<div class="cart-line"><span class="cart-name">' + esc(c.name) + '</span>' + stateTag + '</div>'
+      + '<span class="cart-meta">' + esc(meta) + '</span>'
+      + '<span class="cart-src">' + esc(c.source || '직접 추가') + '</span>'
+      + '<div class="cart-acts">'
+      + '<button type="button" class="cart-act" data-act="cart-edit" data-id="' + esc(c.id) + '">수정</button>'
+      + '<button type="button" class="cart-act" data-act="cart-del" data-id="' + esc(c.id) + '">삭제</button>'
+      + (st === 'done' ? '<button type="button" class="cart-act is-primary" data-act="cart-reg" data-id="' + esc(c.id) + '">냉장고 등록</button>' : '')
+      + '</div>'
+      + '</div>'
+      + (canPick ? '<label class="cart-pick"><input type="checkbox" class="cart-pick-cb" data-id="' + esc(c.id) + '"' + (state.shopSel.has(c.id) ? ' checked' : '') + ' aria-label="' + esc(c.name) + ' 선택"><span class="ck-box">' + SVG_CHECK + '</span></label>' : '')
+      + '</div>';
+  }
+  function setShopFilter(f) {
+    state.shopFilter = ['all', 'planned', 'done'].indexOf(f) >= 0 ? f : 'all';
+    renderShop();
   }
   function deleteCart(id) {
-    var c = null;
-    for (var i = 0; i < state.cart.length; i++) if (state.cart[i].id === id) c = state.cart[i];
+    var c = findCart(id);
     LS.del('naengteol_cart:' + id);
+    state.shopSel.delete(id);
     renderAll();
     toast(c ? '‘' + c.name + '’ 장보기 목록에서 뺐어요' : '장보기 목록에서 뺐어요');
   }
   function onCartChange(e) {
     var cb = e.target && e.target.closest ? e.target.closest('input.cart-cb') : null;
     if (!cb) return;
-    var id = cb.getAttribute('data-id');
-    var c = null;
-    for (var i = 0; i < state.cart.length; i++) if (state.cart[i].id === id) c = state.cart[i];
-    if (!c) return;
-    c.checked = !!cb.checked;
+    var c = findCart(cb.getAttribute('data-id'));
+    if (!c || cartStatus(c) === 'registered') return;
+    c.status = cb.checked ? 'done' : 'planned';
+    c.checked = cb.checked;
+    c.updatedAt = Date.now();
     saveCartItem(c);
-    var row = cb.closest('.cart-row');
-    if (row) row.classList.toggle('done', c.checked);
+    renderAll();
+  }
+  function openCartSheet() {
+    document.getElementById('cartName').value = '';
+    document.getElementById('cartQty').value = '1';
+    document.getElementById('cartUnit').value = '개';
+    document.getElementById('cartEst').value = '';
+    document.getElementById('cartName').classList.remove('err');
+    document.getElementById('cartErr').hidden = true;
+    openSheet('cartScrim');
+    setTimeout(function () { try { document.getElementById('cartName').focus({ preventScroll: true }); } catch (e) {} }, 240);
+  }
+  function submitCart() {
+    var nameEl = document.getElementById('cartName');
+    var name = nameEl.value.trim();
+    if (!name) {
+      nameEl.classList.add('err');
+      document.getElementById('cartErr').hidden = false;
+      return;
+    }
+    var qty = clampNum(document.getElementById('cartQty').value || 1, 0.1, 100000);
+    var unit = sanitizeUnit(document.getElementById('cartUnit').value, '개');
+    var est = parsePrice(document.getElementById('cartEst').value);
+    var res = addCartItem({ name: name, qty: qty, unit: unit, estPrice: est, source: '직접 추가' });
+    closeSheet('cartScrim');
+    renderAll();
+    toast(res.merged ? '‘' + name + '’ 기존 목록에 수량을 합쳤어요' : '‘' + name + '’ 장보기 목록에 추가했어요');
+  }
+  function openCartEdit(id) {
+    var c = findCart(id);
+    if (!c) return;
+    state.cartEditId = id;
+    document.getElementById('ceName').value = c.name;
+    document.getElementById('ceQty').value = String(cartQty(c));
+    document.getElementById('ceUnit').value = cartUnit(c);
+    document.getElementById('ceEst').value = Number(c.estPrice) > 0 ? Number(c.estPrice).toLocaleString('ko-KR') : '';
+    document.getElementById('ceAct').value = Number(c.actPrice) > 0 ? Number(c.actPrice).toLocaleString('ko-KR') : '';
+    document.getElementById('ceSource').value = c.source || '직접 추가';
+    document.getElementById('ceErr').hidden = true;
+    document.getElementById('ceName').classList.remove('err');
+    openSheet('cartEditScrim');
+  }
+  function submitCartEdit() {
+    var c = findCart(state.cartEditId);
+    if (!c) return;
+    var name = document.getElementById('ceName').value.trim();
+    if (!name) { document.getElementById('ceErr').hidden = false; document.getElementById('ceName').classList.add('err'); return; }
+    c.name = name;
+    c.qty = clampNum(document.getElementById('ceQty').value || 1, 0.1, 100000);
+    c.unit = sanitizeUnit(document.getElementById('ceUnit').value, '개');
+    c.estPrice = parsePrice(document.getElementById('ceEst').value);
+    c.actPrice = parsePrice(document.getElementById('ceAct').value);
+    c.source = document.getElementById('ceSource').value.trim() || '직접 추가';
+    c.ingredientKey = resolveIng(name) ? resolveIng(name).key : null;
+    c.updatedAt = Date.now();
+    saveCartItem(c);
+    closeSheet('cartEditScrim');
+    renderAll();
+    toast('‘' + name + '’ 수정했어요');
+  }
+  function saveOrderRequest() {
+    var items = state.cart.filter(function (c) { return cartStatus(c) === 'planned'; })
+      .map(function (c) { return { name: c.name, qty: fmtQty(cartQty(c), cartUnit(c)) }; });
+    LS.set('naengteol_order_request', JSON.stringify({ items: items, savedAt: new Date().toISOString() }));
   }
 
-  /* ───────── 필터 시트 ───────── */
-  function expOptsHTML() {
-    return '<button class="opt-btn' + (state.exp === 'none' ? ' on' : '') + '" type="button" data-exp="none" aria-pressed="' + (state.exp === 'none' ? 'true' : 'false') + '">기한 미등록만 보기</button>';
+  /* ───────── 장보기 → 냉장고 등록 ───────── */
+  function autoPlaceFor(c) {
+    var ent = resolveIng(c.name);
+    return ent ? ent.place : 'fridge';
   }
-  function buildFilterOptions() {
-    var cats = document.getElementById('catOpts');
-    cats.innerHTML = GROUPS.map(function (g) {
-      return '<button class="opt-btn" type="button" data-group="' + g + '" aria-pressed="' + (state.group === g ? 'true' : 'false') + '">' + esc(GROUP_LABEL[g]) + '</button>';
-    }).join('');
-    document.getElementById('expOpts').innerHTML = expOptsHTML();
-  }
-  function syncFilterOptions() {
-    Array.prototype.forEach.call(document.querySelectorAll('#catOpts .opt-btn'), function (b) {
-      var on = b.getAttribute('data-group') === state.group;
-      b.classList.toggle('on', on);
-      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  function openRegister(ids) {
+    var rows = [];
+    ids.forEach(function (id) {
+      var c = findCart(id);
+      if (!c || cartStatus(c) !== 'done') return;
+      var ent = resolveIng(c.name);
+      rows.push({
+        cartId: c.id, name: c.name, qty: cartQty(c), unit: cartUnit(c),
+        place: autoPlaceFor(c), expiresAt: '',
+        price: Number(c.actPrice) > 0 ? Number(c.actPrice) : (Number(c.estPrice) > 0 ? Number(c.estPrice) : null)
+      });
     });
-    var exps = document.getElementById('expOpts');
-    if (exps) exps.innerHTML = expOptsHTML();
+    if (!rows.length) { toast('구매 완료한 항목만 등록할 수 있어요'); return; }
+    state.regIds = rows.map(function (r) { return r.cartId; });
+    renderRegister(rows);
+    document.getElementById('regTitle').textContent = rows.length > 1 ? '구매 항목 ' + rows.length + '개 등록' : '냉장고에 등록';
+    document.getElementById('regSub').textContent = rows.length > 1 ? '수량·보관 위치·소비기한을 확인해 주세요' : rows[0].name + ' · 구매한 수량과 보관 정보를 확인해 주세요';
+    openSheet('regScrim');
+  }
+  function renderRegister(rows) {
+    document.getElementById('regBody').innerHTML = rows.map(function (r, i) {
+      return '<div class="reg-row" data-idx="' + i + '">'
+        + '<div class="reg-name"><b>' + esc(r.name) + '</b><span>' + fmtQty(r.qty, r.unit) + ' 구매</span></div>'
+        + '<div class="reg-grid">'
+        + '<label>수량<input class="input num-input reg-q" type="number" min="0.1" step="0.1" value="' + r.qty + '"></label>'
+        + '<label>단위<input class="input reg-u" type="text" maxlength="6" value="' + esc(r.unit) + '"></label>'
+        + '<label>보관 위치<select class="input reg-place"><option value="fridge"' + (r.place === 'fridge' ? ' selected' : '') + '>냉장</option><option value="freezer"' + (r.place === 'freezer' ? ' selected' : '') + '>냉동</option><option value="room"' + (r.place === 'room' ? ' selected' : '') + '>실온</option></select></label>'
+        + '<label>소비기한<input class="input date-input reg-exp" type="date" value="' + (r.expiresAt || '') + '"></label>'
+        + '<label class="reg-price-cell">실제 가격<input class="input reg-price" type="text" inputmode="numeric" value="' + (r.price ? Number(r.price).toLocaleString('ko-KR') : '') + '" placeholder="미입력"></label>'
+        + '</div></div>';
+    }).join('');
+  }
+  function submitRegister() {
+    var rows = Array.prototype.slice.call(document.querySelectorAll('#regBody .reg-row'));
+    if (!rows.length) return;
+    var made = 0, skipped = 0;
+    rows.forEach(function (rowEl) {
+      var idx = Number(rowEl.getAttribute('data-idx'));
+      var cartId = state.regIds[idx];
+      var c = findCart(cartId);
+      if (!c) return;
+      if (cartStatus(c) === 'registered') { skipped++; return; }
+      var name = c.name;
+      var qty = clampNum(rowEl.querySelector('.reg-q').value || 1, 0.01, 100000);
+      var unit = sanitizeUnit(rowEl.querySelector('.reg-u').value, '개');
+      var place = rowEl.querySelector('.reg-place').value;
+      var expEl = rowEl.querySelector('.reg-exp');
+      var exp = expEl.value && parseISO(expEl.value) ? expEl.value : '';
+      var price = parsePrice(rowEl.querySelector('.reg-price').value);
+      var ent = resolveIng(name);
+      var isFood = guessIsFood(name, ent);
+      var it = {
+        id: newId('it'), name: name, dbKey: ent ? ent.key : null,
+        ingredientName: ent ? ent.key : null,
+        category: isFood ? groupOf({ dbKey: ent ? ent.key : null }) : 'etc',
+        isFood: isFood, place: place, boughtAt: TODAY_ISO, expiresAt: exp,
+        estimatedExpiresAt: estExpiryOf(name, ent, place, TODAY_ISO),
+        price: price, initialQty: qty, qty: qty, remainingQty: qty, unit: unit,
+        status: 'active', memo: '', origin: 'user',
+        createdAt: Date.now(), updatedAt: Date.now()
+      };
+      saveItem(it);
+      c.status = 'registered';
+      c.checked = true;
+      c.registeredItemId = it.id;
+      c.actPrice = price;
+      c.updatedAt = Date.now();
+      saveCartItem(c);
+      made++;
+    });
+    state.shopSel.clear();
+    state.shopBulk = false;
+    closeSheet('regScrim');
+    renderAll();
+    toast(made ? made + '개를 냉장고에 등록했어요' : '이미 등록된 항목이에요');
   }
 
-  /* ───────── 재료명에서 수량·단위 나누기 ───────── */
-  function splitName(text) {
-    var s = String(text || '').replace(/\s+/g, ' ').trim();
-    if (!s) return null;
-    var m = s.match(SPLIT_RE);
-    if (!m) return null;
-    var nm = m[1].replace(/[\s,]+$/, '').trim();
-    var qty = Number(m[2]);
-    var unit = m[3];
-    if (!nm || !(qty > 0)) return null;
-    return { name: nm, qty: Math.round(qty * 100) / 100, unit: unit };
+  /* ───────── 통계 ───────── */
+  function periodBounds(period) {
+    var t = parseISO(TODAY_ISO);
+    var y = t.getUTCFullYear(), m = t.getUTCMonth(), d = t.getUTCDate();
+    var dow = new Date(Date.UTC(y, m, d)).getUTCDay();
+    if (period === 'week') {
+      var mon = (dow + 6) % 7;
+      var start = Date.UTC(y, m, d - mon) - 9 * 3600000;
+      return { start: start, end: start + 7 * 86400000, label: '이번 주 (월~일)', startISO: fmtISO(new Date(Date.UTC(y, m, d - mon))), endISO: fmtISO(new Date(Date.UTC(y, m, d - mon + 6))) };
+    }
+    var s = Date.UTC(y, m, 1) - 9 * 3600000;
+    var e = Date.UTC(y, m + 1, 1) - 9 * 3600000;
+    return { start: s, end: e, label: '이번 달', startISO: fmtISO(new Date(Date.UTC(y, m, 1))), endISO: fmtISO(new Date(Date.UTC(y, m + 1, 0))) };
+  }
+  function statsData(period) {
+    var b = periodBounds(period);
+    var used = 0, discarded = 0, loss = 0, lossPriced = 0, lossUnpriced = 0;
+    var purchase = 0, purchasePriced = 0, purchaseUnpriced = 0;
+    state.items.forEach(function (it) {
+      if (!isFoodOf(it)) return;
+      if (isResolved(it)) {
+        var t = Date.parse(it.resolvedAt || '');
+        if (!isNaN(t) && t >= b.start && t < b.end) {
+          if (it.status === STATUS_USED) used++;
+          else {
+            discarded++;
+            if (Number(it.price) > 0) { loss += Number(it.price); lossPriced++; }
+            else lossUnpriced++;
+          }
+        }
+      }
+      if (it.boughtAt) {
+        var bd = dayNum(it.boughtAt);
+        if (bd !== null && it.boughtAt >= b.startISO && it.boughtAt <= b.endISO) {
+          if (Number(it.price) > 0) { purchase += Number(it.price); purchasePriced++; }
+          else purchaseUnpriced++;
+        }
+      }
+    });
+    var processed = used + discarded;
+    return {
+      period: period, label: b.label, startISO: b.startISO, endISO: b.endISO,
+      owned: activeItems().length, used: used, discarded: discarded,
+      utilization: processed ? Math.round(used / processed * 100) : null,
+      wasteRate: processed ? Math.round(discarded / processed * 100) : null,
+      purchase: purchase, purchasePriced: purchasePriced, purchaseUnpriced: purchaseUnpriced,
+      loss: loss, lossPriced: lossPriced, lossUnpriced: lossUnpriced,
+      processed: processed
+    };
+  }
+  function renderStats() {
+    var s = statsData(state.statsPeriod);
+    Array.prototype.forEach.call(document.querySelectorAll('#statsTabs .seg-tab'), function (b) {
+      var on = b.getAttribute('data-period') === state.statsPeriod;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    var util = s.utilization === null ? '<b class="stat-none">집계 데이터 없음</b>' : '<b>' + s.utilization + '%</b>';
+    var waste = s.wasteRate === null ? '<b class="stat-none">집계 데이터 없음</b>' : '<b>' + s.wasteRate + '%</b>';
+    document.getElementById('statsBody').innerHTML =
+      '<div class="stat-hero"><span>' + s.label + ' 식재료 활용률</span>' + util + '<small>사용 완료 ' + s.used + ' · 폐기 ' + s.discarded + '</small></div>'
+      + '<div class="stat-grid">'
+      + '<div><span>보유 재료</span><b>' + s.owned + '개</b></div>'
+      + '<div><span>사용 완료</span><b>' + s.used + '개</b></div>'
+      + '<div><span>폐기</span><b>' + s.discarded + '개</b></div>'
+      + '<div><span>식재료 폐기율</span>' + waste + '</div>'
+      + '<div><span>식재료 구매 금액</span><b>' + (fmtPrice(s.purchase) || '0원') + '</b></div>'
+      + '<div><span>폐기 손실 금액</span><b>' + (fmtPrice(s.loss) || '0원') + '</b></div>'
+      + '</div>'
+      + '<p class="stat-note">집계 기준: ' + s.startISO + ' ~ ' + s.endISO + ' (한국 시간) · 식재료만 집계하고 비식재료는 제외해요.</p>'
+      + '<p class="stat-note">활용률 = 사용 완료 ÷ (사용 완료 + 폐기), 폐기율 = 폐기 ÷ (사용 완료 + 폐기)' + (s.processed ? '' : ' · 처리 기록이 없어 집계 데이터 없음으로 표시') + '</p>'
+      + (s.purchaseUnpriced ? '<p class="stat-note">구매 금액에서 가격 미입력 ' + s.purchaseUnpriced + '건은 제외했어요.</p>' : '')
+      + (s.lossUnpriced ? '<p class="stat-note">폐기 손실 금액에서 가격 미입력 ' + s.lossUnpriced + '건은 임의로 계산하지 않았어요.</p>' : '');
+  }
+  function openStats() {
+    renderStats();
+    openSheet('statsScrim');
   }
 
-  /* ───────── 재료 추가 · 수정 시트 ───────── */
+  /* ───────── JSON 내보내기 · 가져오기 ───────── */
+  function exportData() {
+    var values = {};
+    LS.keys('naengteol_').forEach(function (k) { values[k] = LS.get(k, ''); });
+    var payload = { app: '냉털앱', version: 2, exportedAt: new Date().toISOString(), values: values };
+    var blob;
+    try { blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }); } catch (e) { toast('내보내지 못했어요'); return; }
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = 'naengteol-' + TODAY_ISO + '.json';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () { try { URL.revokeObjectURL(url); } catch (e) {} a.remove(); }, 800);
+    toast('JSON 파일로 내보냈어요');
+  }
+  function importData(file) {
+    var reader = new FileReader();
+    reader.onload = function () {
+      var raw = String(reader.result || '');
+      var payload = null;
+      try { payload = JSON.parse(raw); } catch (e) { document.getElementById('importHint').textContent = 'JSON을 읽지 못했어요. 파일 형식을 확인해 주세요.'; return; }
+      var values = payload && payload.values && typeof payload.values === 'object' ? payload.values : payload;
+      if (!values || typeof values !== 'object') { document.getElementById('importHint').textContent = '가져올 값이 없어요.'; return; }
+      var keys = Object.keys(values).filter(function (k) { return k.indexOf('naengteol_') === 0; });
+      if (!keys.length) { document.getElementById('importHint').textContent = '냉털앱 데이터가 아닌 것 같아요.'; return; }
+      var now = {};
+      LS.keys('naengteol_').forEach(function (k) { now[k] = LS.get(k, ''); });
+      LS.set(IMPORT_BACKUP_KEY, JSON.stringify({ createdAt: new Date().toISOString(), values: now }));
+      var n = 0;
+      keys.forEach(function (k) {
+        var v = values[k];
+        if (typeof v !== 'string') v = JSON.stringify(v);
+        if (k.indexOf('naengteol_item:') === 0) {
+          try { v = JSON.stringify(migrateItem(JSON.parse(v))); } catch (e) {}
+        } else if (k.indexOf('naengteol_cart:') === 0) {
+          try { v = JSON.stringify(migrateCartItem(JSON.parse(v))); } catch (e) {}
+        }
+        if (LS.set(k, v)) n++;
+      });
+      renderAll();
+      document.getElementById('importHint').textContent = n + '개 값을 가져왔어요. 기존 값은 ' + IMPORT_BACKUP_KEY + ' 에 백업했어요.';
+      toast(n + '개 값을 가져왔어요');
+    };
+    reader.onerror = function () { document.getElementById('importHint').textContent = '파일을 읽지 못했어요.'; };
+    reader.readAsText(file);
+  }
+
+  /* ───────── 재료 추가 · 수정 ───────── */
   function buildCategorySelect() {
     var sel = document.getElementById('addCat');
-    var html = CATS.map(function (c) {
-      return '<option value="' + c + '">' + esc(GROUP_LABEL[c]) + '</option>';
-    }).join('');
-    html += '<option value="nonfood">비식재료 (레시피 추천 제외)</option>';
-    sel.innerHTML = html;
+    sel.innerHTML = CATS.map(function (c) { return '<option value="' + c + '">' + esc(GROUP_LABEL[c]) + '</option>'; }).join('')
+      + '<option value="nonfood">비식재료 (레시피 추천 제외)</option>';
   }
   function setAddModeUI() {
     var editing = addState.mode === 'edit';
     document.getElementById('addTitle').textContent = editing ? '재료 수정' : '재료 추가';
-    document.getElementById('addSub').textContent = editing
-      ? '이름·수량·보관 위치·기한·가격을 바꿀 수 있어요'
-      : '직접 입력하거나 사진으로 등록해요';
+    document.getElementById('addSub').textContent = editing ? '이름·수량·보관 위치·기한·가격을 바꿀 수 있어요' : '직접 입력하거나 사진으로 등록해요';
     document.getElementById('addSubmit').textContent = editing ? '저장하기' : '추가하기';
     document.getElementById('addModeTabs').hidden = editing;
     if (editing) setAddMode2('manual');
@@ -1503,7 +1933,6 @@
     document.getElementById('photoSubmit').hidden = !photo;
     if (photo) loadPhotoDraft();
   }
-
   function updateAddPlaceUI() {
     Array.prototype.forEach.call(document.querySelectorAll('#addPlace button'), function (b) {
       var on = b.getAttribute('data-place') === addState.place;
@@ -1511,27 +1940,14 @@
       b.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
   }
-  function addCatValue() {
-    return document.getElementById('addCat').value || addState.cat || 'etc';
-  }
+  function addCatValue() { return document.getElementById('addCat').value || addState.cat || 'etc'; }
   function updateAddCat() {
-    var sel = document.getElementById('addCat');
-    sel.value = addState.cat || 'etc';
+    document.getElementById('addCat').value = addState.cat || 'etc';
     var hint = document.getElementById('catHint');
-    var name = document.getElementById('addName').value.trim();
-    if (addState.cat === 'nonfood') {
-      hint.className = 'hint warn';
-      hint.textContent = '비식재료로 등록하면 레시피 추천에서 빠져요.';
-    } else if (addState.catTouched) {
-      hint.className = 'hint';
-      hint.textContent = '직접 고른 카테고리로 저장해요.';
-    } else if (name) {
-      hint.className = 'hint ok';
-      hint.textContent = '재료명에 맞춰 자동으로 골라 두었어요 · 바꿀 수 있어요.';
-    } else {
-      hint.className = 'hint';
-      hint.textContent = '재료명을 입력하면 카테고리를 자동으로 골라요.';
-    }
+    if (addState.cat === 'nonfood') { hint.className = 'hint warn'; hint.textContent = '비식재료로 등록하면 레시피 추천에서 빠져요.'; }
+    else if (addState.catTouched) { hint.className = 'hint'; hint.textContent = '직접 고른 카테고리로 저장해요.'; }
+    else if (document.getElementById('addName').value.trim()) { hint.className = 'hint ok'; hint.textContent = '재료명에 맞춰 자동으로 골라 두었어요 · 바꿀 수 있어요.'; }
+    else { hint.className = 'hint'; hint.textContent = '재료명을 입력하면 카테고리를 자동으로 골라요.'; }
   }
   function updateEstRow() {
     var name = document.getElementById('addName').value.trim();
@@ -1539,9 +1955,9 @@
     var row = document.getElementById('estRow');
     if (!name) { row.hidden = true; return; }
     var ent = addState.db || resolveIng(name);
-    var est = estExpiryOf(name, ent, addState.place, bought);
     row.hidden = false;
-    document.getElementById('estChip').textContent = '예상 보관기한 ~' + fmtMD(est) + (ent ? ' · ' + (PLACE[addState.place] || '냉장') + ' ' + dbDays(ent, addState.place) + '일' : '');
+    document.getElementById('estChip').textContent = '예상 보관기한 ~' + fmtMD(estExpiryOf(name, ent, addState.place, bought))
+      + (ent ? ' · ' + (PLACE[addState.place] || '냉장') + ' ' + dbDays(ent, addState.place) + '일' : '');
   }
   function updateDateWarn() {
     var b = document.getElementById('addBought').value;
@@ -1550,86 +1966,69 @@
     if (parseISO(b) && parseISO(e) && dayNum(e) < dayNum(b)) {
       warn.hidden = false;
       warn.textContent = '구매일(' + fmtMD(b) + ')이 소비기한(' + fmtMD(e) + ')보다 늦어요. 그래도 저장할 수 있어요.';
-    } else {
-      warn.hidden = true;
-    }
+    } else warn.hidden = true;
   }
   function updateAddDday() {
     var exp = document.getElementById('addExpiry').value;
     var el = document.getElementById('addDday');
     el.hidden = false;
-    if (!exp) {
-      el.className = 'dday-prev st-none';
-      el.textContent = '소비기한 미등록';
-      return;
-    }
-    var d = daysBetween(TODAY_ISO, exp);
-    var info = { st: 'none', text: '미등록' };
-    if (d !== null) {
-      if (d < 0) info = { st: 'over', text: (-d) + '일 경과' };
-      else if (d === 0) info = { st: 'today', text: '오늘까지' };
-      else if (d <= 7) info = { st: 'soon', text: d + '일 남음' };
-      else info = { st: 'fresh', text: d + '일 남음' };
-    }
-    el.className = 'dday-prev st-' + info.st;
-    el.textContent = info.text;
+    if (!exp) { el.className = 'dday-prev st-none'; el.textContent = '소비기한 미등록'; return; }
+    var info = expiryState({ expiresAt: exp });
+    el.className = 'dday-prev ' + expiryClass({ expiresAt: exp });
+    el.textContent = expiryLabel({ expiresAt: exp });
+  }
+  /* 재료명·구매일·보관 위치가 바뀌어도 사용자가 직접 넣은 소비기한은 건드리지 않는다 */
+  function recalcAddExpiry() {
+    if (addState.manualExpiry) return;
+    /* 예상 기한만 갱신하고 실제 소비기한 칸은 비워 둔다 */
+    updateEstRow();
+    updateAddDday();
+    updateDateWarn();
   }
   function refreshAddHint() {
     var raw = document.getElementById('addName').value;
     var db = addState.db;
     var hint = document.getElementById('addHint');
     if (db) {
-      var placeName = PLACE[db.place] || '냉장';
-      var days = dbDays(db, db.place);
-      var freezeTxt = db.freezable ? ('냉동 가능 · 냉동 시 ' + db.freezeDays + '일') : '냉동 비추천';
       hint.className = 'hint ok';
-      hint.textContent = '기본 보관: ' + placeName + ' ' + days + '일 · ' + freezeTxt + ' → 예상 기한을 계산했어요.';
+      hint.textContent = '기본 보관: ' + (PLACE[db.place] || '냉장') + ' ' + dbDays(db, db.place) + '일 · ' + (db.freezable ? '냉동 가능' : '냉동 비추천') + ' → 예상 기한을 계산했어요.';
     } else if (raw.trim()) {
-      hint.className = isFoodOf({ isFood: guessIsFood(raw, null) }) ? 'hint' : 'hint warn';
-      hint.textContent = isFoodOf({ isFood: guessIsFood(raw, null) })
-        ? '기본 정보가 없는 재료예요. 소비기한은 직접 넣거나 비워 두세요.'
-        : '비식재료로 보여요 · 레시피 추천에서 빠지고 기한은 직접 넣어요.';
+      var food = guessIsFood(raw, null);
+      hint.className = food ? 'hint' : 'hint warn';
+      hint.textContent = food ? '기본 정보가 없는 재료예요. 소비기한은 직접 넣거나 비워 두세요.' : '비식재료로 보여요 · 레시피 추천에서 빠지고 기한은 직접 넣어요.';
     } else {
       hint.className = 'hint';
       hint.textContent = '이름에 수량과 단위를 함께 적으면 자동으로 나눠 담아요.';
     }
   }
   function onAddNameInput(ev) {
-    /* 한글 조합 중에는 입력값을 건드리지 않는다 */
     if (ev && (ev.isComposing || ev.keyCode === 229)) return;
     var el = document.getElementById('addName');
-    var raw = el.value;
     el.classList.remove('err');
+    var raw = el.value;
     var parsed = splitName(raw);
     var shown = raw;
     var splitHint = document.getElementById('addSplitHint');
     if (parsed && (!addState.qtyTouched || !addState.unitTouched)) {
       if (!addState.qtyTouched) document.getElementById('addQty').value = String(parsed.qty);
       if (!addState.unitTouched) document.getElementById('addUnit').value = parsed.unit;
-      /* 재료명·수량·단위를 각각 독립 필드로 — 이름 칸에는 재료명만 남긴다 */
       el.value = parsed.name;
       shown = parsed.name;
       splitHint.hidden = false;
       splitHint.textContent = '‘' + parsed.name + '’ ' + parsed.qty + parsed.unit + '로 나눠 담았어요 · 수량·단위는 직접 고칠 수 있어요.';
-    } else {
-      splitHint.hidden = true;
-    }
+    } else splitHint.hidden = true;
     var db = resolveIng(shown);
     addState.db = db;
-    if (db && !addState.placeTouched) {
-      addState.place = db.place;
-      updateAddPlaceUI();
-    }
+    if (db && !addState.placeTouched) { addState.place = db.place; updateAddPlaceUI(); }
     if (!addState.catTouched) {
       addState.cat = db ? groupOf({ dbKey: db.key }) : (guessIsFood(shown, null) ? 'etc' : 'nonfood');
       updateAddCat();
     }
     refreshAddHint();
-    updateEstRow();
+    recalcAddExpiry();
     updateAddDday();
     updateDateWarn();
   }
-
   function resetAddForm() {
     addState.mode = 'add';
     addState.editId = null;
@@ -1638,9 +2037,9 @@
     addState.db = null;
     addState.cat = 'etc';
     addState.qtyTouched = addState.unitTouched = addState.placeTouched = addState.catTouched = false;
+    addState.manualExpiry = false;
     var name = document.getElementById('addName');
-    name.value = '';
-    name.classList.remove('err');
+    name.value = ''; name.classList.remove('err');
     document.getElementById('addQty').value = '1';
     document.getElementById('addUnit').value = '개';
     document.getElementById('addBought').value = TODAY_ISO;
@@ -1653,26 +2052,20 @@
     document.getElementById('dateWarn').hidden = true;
     document.getElementById('panelMore').hidden = true;
     document.getElementById('moreToggle').setAttribute('aria-expanded', 'false');
-    document.getElementById('rvName').value = '';
-    document.getElementById('rvQty').value = '';
-    document.getElementById('rvUnit').value = '';
-    document.getElementById('rvExpiry').value = '';
-    document.getElementById('rvPrice').value = '';
+    ['rvName', 'rvQty', 'rvUnit', 'rvExpiry', 'rvPrice'].forEach(function (id) { document.getElementById(id).value = ''; });
     document.getElementById('rvHint').className = 'hint';
     document.getElementById('rvHint').textContent = '사진에서 읽지 못한 값은 비워 두세요. 비워 두면 미등록으로 저장돼요.';
+    document.getElementById('photoExternal').hidden = !EXTERNAL_WEB;
     resetPhotoFiles();
     updateAddPlaceUI();
     updateAddCat();
     updateAddDday();
     setAddModeUI();
   }
-
   function openAddSheet() {
     resetAddForm();
     openSheet('addScrim');
-    setTimeout(function () {
-      try { document.getElementById('addName').focus({ preventScroll: true }); } catch (e) { try { document.getElementById('addName').focus(); } catch (e2) {} }
-    }, 240);
+    setTimeout(function () { try { document.getElementById('addName').focus({ preventScroll: true }); } catch (e) {} }, 240);
   }
   function openEditSheet(id) {
     var it = findItem(id);
@@ -1680,53 +2073,33 @@
     resetAddForm();
     addState.mode = 'edit';
     addState.editId = id;
-    addState.mode2 = 'manual';
     addState.db = entOf(it);
     addState.place = PLACE[it.place] ? it.place : 'fridge';
     addState.cat = isFoodOf(it) ? categoryOf(it) : 'nonfood';
-    addState.qtyTouched = true;
-    addState.unitTouched = true;
-    addState.placeTouched = true;
-    addState.catTouched = true;
-    var name = document.getElementById('addName');
-    name.value = it.name || '';
-    name.classList.remove('err');
+    addState.qtyTouched = addState.unitTouched = addState.placeTouched = addState.catTouched = true;
+    addState.manualExpiry = true;
+    document.getElementById('addName').value = it.name || '';
     document.getElementById('addQty').value = String(itemQty(it));
     document.getElementById('addUnit').value = itemUnit(it);
     document.getElementById('addBought').value = it.boughtAt || TODAY_ISO;
-    document.getElementById('addExpiry').value = hasExpiry(it) ? it.expiresAt : '';
+    document.getElementById('addExpiry').value = parseISO(it.expiresAt) ? it.expiresAt : '';
     var priceNum = Number(it.price);
-    document.getElementById('addPrice').value = (it.price !== null && it.price !== undefined && it.price !== '' && isFinite(priceNum) && priceNum > 0)
-      ? priceNum.toLocaleString('ko-KR') : '';
+    document.getElementById('addPrice').value = (Number(it.price) > 0) ? priceNum.toLocaleString('ko-KR') : '';
     document.getElementById('addMemo').value = it.memo || '';
     document.getElementById('panelMore').hidden = false;
     document.getElementById('moreToggle').setAttribute('aria-expanded', 'true');
-    updateAddPlaceUI();
-    updateAddCat();
-    refreshAddHint();
-    updateEstRow();
-    updateAddDday();
-    updateDateWarn();
+    updateAddPlaceUI(); updateAddCat(); refreshAddHint(); updateEstRow(); updateAddDday(); updateDateWarn();
     setAddModeUI();
     openSheet('addScrim');
   }
-
   function readQtyInput() {
-    var raw = document.getElementById('addQty').value;
-    var n = Number(raw);
-    if (!(isFinite(n) && n > 0)) n = 1;
-    return Math.round(n * 100) / 100;
+    var n = Number(document.getElementById('addQty').value);
+    return (isFinite(n) && n > 0) ? Math.round(n * 100) / 100 : 1;
   }
-
   function submitAdd() {
     var nameEl = document.getElementById('addName');
     var rawName = nameEl.value.trim();
-    if (!rawName) {
-      nameEl.classList.add('err');
-      try { nameEl.focus(); } catch (e) {}
-      toast('재료명을 입력해 주세요');
-      return;
-    }
+    if (!rawName) { nameEl.classList.add('err'); toast('재료명을 입력해 주세요'); return; }
     var parsed = splitName(rawName);
     var name = parsed ? parsed.name : rawName;
     var db = addState.db || resolveIng(name);
@@ -1736,16 +2109,12 @@
     var exp = expEl.value && parseISO(expEl.value) ? expEl.value : '';
     var price = parsePrice(document.getElementById('addPrice').value);
     var qty = parsed && !addState.qtyTouched && document.getElementById('addQty').value === String(parsed.qty) ? parsed.qty : readQtyInput();
-    var unit = sanitizeUnit(
-      parsed && !addState.unitTouched && document.getElementById('addUnit').value === parsed.unit ? parsed.unit : document.getElementById('addUnit').value
-    );
+    var unit = sanitizeUnit(parsed && !addState.unitTouched && document.getElementById('addUnit').value === parsed.unit ? parsed.unit : document.getElementById('addUnit').value);
     var catVal = addCatValue();
     var isNonFood = catVal === 'nonfood';
     var category = isNonFood ? 'etc' : (CATS.indexOf(catVal) >= 0 ? catVal : 'etc');
-    var isFood = !isNonFood;
     var memo = document.getElementById('addMemo').value.trim().slice(0, 60);
     var est = estExpiryOf(name, db, addState.place, bought);
-
     if (addState.mode === 'edit' && addState.editId) {
       var cur = findItem(addState.editId);
       if (!cur) return;
@@ -1753,7 +2122,7 @@
       cur.dbKey = db ? db.key : null;
       cur.ingredientName = db ? db.key : (cur.ingredientName || null);
       cur.category = category;
-      cur.isFood = isFood;
+      cur.isFood = !isNonFood;
       cur.place = addState.place;
       cur.boughtAt = bought;
       cur.expiresAt = exp;
@@ -1766,28 +2135,20 @@
       saveItem(cur);
       closeSheet('addScrim');
       renderAll();
-      toast('‘' + name + '’ 수정했어요' + (price ? ' · ' + fmtPrice(price) : ''));
+      toast('‘' + name + '’ 수정했어요');
       return;
     }
-
     var it = {
-      id: newId('it'), name: name, dbKey: db ? db.key : null,
-      ingredientName: db ? db.key : null,
-      category: category, isFood: isFood,
-      place: addState.place, boughtAt: bought, expiresAt: exp,
-      estimatedExpiresAt: est, price: price,
+      id: newId('it'), name: name, dbKey: db ? db.key : null, ingredientName: db ? db.key : null,
+      category: category, isFood: !isNonFood, place: addState.place,
+      boughtAt: bought, expiresAt: exp, estimatedExpiresAt: est, price: price,
       initialQty: qty, qty: qty, remainingQty: qty, unit: unit,
-      status: 'active', memo: memo, origin: 'user',
-      createdAt: Date.now(), updatedAt: Date.now()
+      status: 'active', memo: memo, origin: 'user', createdAt: Date.now(), updatedAt: Date.now()
     };
     saveItem(it);
     closeSheet('addScrim');
-    state.place = 'all';
-    state.exp = 'own';
-    state.group = 'all';
-    state.q = '';
-    persist();
-    state.selection.delete(it.id);
+    state.place = 'all'; state.exp = 'own'; state.group = 'all'; state.q = '';
+    persist(); state.selection.delete(it.id);
     switchTab('fridge');
     renderAll();
     toast('‘' + name + '’ ' + (PLACE[it.place] || '냉장') + '에 추가했어요 · ' + (exp ? '기한 ' + fmtMD(exp) : '기한 미등록'));
@@ -1800,8 +2161,7 @@
     document.getElementById('photoStrip').innerHTML = '';
     document.getElementById('photoStrip').hidden = true;
     document.getElementById('photoCount').textContent = '';
-    var f = document.getElementById('photoFile');
-    try { f.value = ''; } catch (e) {}
+    try { document.getElementById('photoFile').value = ''; } catch (e) {}
   }
   function onPhotoPick(e) {
     var files = Array.prototype.slice.call(e.target.files || []);
@@ -1842,12 +2202,7 @@
   function submitPhoto() {
     var nameEl = document.getElementById('rvName');
     var rawName = nameEl.value.trim();
-    if (!rawName) {
-      nameEl.classList.add('err');
-      try { nameEl.focus(); } catch (e) {}
-      toast('제품명을 확인해 주세요');
-      return;
-    }
+    if (!rawName) { nameEl.classList.add('err'); toast('제품명을 확인해 주세요'); return; }
     nameEl.classList.remove('err');
     var parsed = splitName(rawName);
     var name = parsed ? parsed.name : rawName;
@@ -1862,27 +2217,19 @@
     var place = db ? db.place : 'fridge';
     var isFood = guessIsFood(name, db);
     var it = {
-      id: newId('it'), name: name, dbKey: db ? db.key : null,
-      ingredientName: db ? db.key : null,
-      category: isFood ? groupOf({ dbKey: db ? db.key : null }) : 'etc',
-      isFood: isFood,
+      id: newId('it'), name: name, dbKey: db ? db.key : null, ingredientName: db ? db.key : null,
+      category: isFood ? groupOf({ dbKey: db ? db.key : null }) : 'etc', isFood: isFood,
       place: place, boughtAt: TODAY_ISO, expiresAt: exp,
       estimatedExpiresAt: estExpiryOf(name, db, place, TODAY_ISO),
       price: price, initialQty: qty, qty: qty, remainingQty: qty, unit: unit,
-      status: 'active', memo: '', origin: 'user',
-      createdAt: Date.now(), updatedAt: Date.now()
+      status: 'active', memo: '', origin: 'user', createdAt: Date.now(), updatedAt: Date.now()
     };
     saveItem(it);
     LS.del(PHOTO_DRAFT_KEY);
     closeSheet('addScrim');
     resetAddForm();
-    state.place = 'all';
-    state.exp = 'own';
-    state.group = 'all';
-    state.q = '';
-    persist();
-    switchTab('fridge');
-    renderAll();
+    state.place = 'all'; state.exp = 'own'; state.group = 'all'; state.q = '';
+    persist(); switchTab('fridge'); renderAll();
     toast('‘' + name + '’ ' + (PLACE[place] || '냉장') + '에 추가했어요 · ' + (exp ? '기한 ' + fmtMD(exp) : '기한 미등록'));
   }
   function photoToManual() {
@@ -1899,46 +2246,55 @@
     document.getElementById('addQty').value = vals.qty || (parsed ? String(parsed.qty) : '1');
     document.getElementById('addUnit').value = vals.unit || (parsed ? parsed.unit : '개');
     document.getElementById('addExpiry').value = vals.expiry && parseISO(vals.expiry) ? vals.expiry : '';
+    addState.manualExpiry = !!document.getElementById('addExpiry').value;
     if (vals.price) document.getElementById('addPrice').value = vals.price;
     addState.qtyTouched = !!vals.qty;
     addState.unitTouched = !!vals.unit;
     onAddNameInput();
   }
-
-  /* ───────── 살 것 추가 시트 ───────── */
-  function openCartSheet() {
-    document.getElementById('cartName').value = '';
-    document.getElementById('cartQty').value = '';
-    document.getElementById('cartName').classList.remove('err');
-    document.getElementById('cartErr').hidden = true;
-    openSheet('cartScrim');
-    setTimeout(function () {
-      try { document.getElementById('cartName').focus({ preventScroll: true }); } catch (e) {}
-    }, 240);
-  }
-  function submitCart() {
-    var nameEl = document.getElementById('cartName');
-    var name = nameEl.value.trim();
-    if (!name) {
-      nameEl.classList.add('err');
-      document.getElementById('cartErr').hidden = false;
-      try { nameEl.focus(); } catch (e) {}
-      return;
+  function showExternalNotice() {
+    setAddMode2('photo');
+    var el = document.getElementById('photoExternal');
+    if (el) {
+      el.hidden = false;
+      el.classList.add('is-flash');
+      setTimeout(function () { el.classList.remove('is-flash'); }, 900);
     }
-    var qty = document.getElementById('cartQty').value.trim();
-    var c = { id: newId('ct'), name: name, qty: qty, checked: false, origin: 'user', createdAt: Date.now() };
-    saveCartItem(c);
-    closeSheet('cartScrim');
-    renderAll();
-    toast('‘' + name + '’ 장보기 목록에 추가했어요');
-  }
-  function saveOrderRequest() {
-    var items = state.cart.filter(function (c) { return !c.checked; })
-      .map(function (c) { return { name: c.name, qty: c.qty || '' }; });
-    LS.set('naengteol_order_request', JSON.stringify({ items: items, savedAt: new Date().toISOString() }));
   }
 
-  /* ───────── 탭 전환 ───────── */
+  /* ───────── 필터 시트 ───────── */
+  function expOptsHTML() {
+    return '<button class="opt-btn' + (state.exp === 'none' ? ' on' : '') + '" type="button" data-exp="none" aria-pressed="' + (state.exp === 'none' ? 'true' : 'false') + '">기한 미등록만 보기</button>';
+  }
+  function buildFilterOptions() {
+    document.getElementById('catOpts').innerHTML = GROUPS.map(function (g) {
+      return '<button class="opt-btn" type="button" data-group="' + g + '" aria-pressed="' + (state.group === g ? 'true' : 'false') + '">' + esc(GROUP_LABEL[g]) + '</button>';
+    }).join('');
+    document.getElementById('expOpts').innerHTML = expOptsHTML();
+  }
+  function syncFilterOptions() {
+    Array.prototype.forEach.call(document.querySelectorAll('#catOpts .opt-btn'), function (b) {
+      var on = b.getAttribute('data-group') === state.group;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    document.getElementById('expOpts').innerHTML = expOptsHTML();
+  }
+
+  /* ───────── 재료명 분리 ───────── */
+  function splitName(text) {
+    var s = String(text || '').replace(/\s+/g, ' ').trim();
+    if (!s) return null;
+    var m = s.match(SPLIT_RE);
+    if (!m) return null;
+    var nm = m[1].replace(/[\s,]+$/, '').trim();
+    var qty = Number(m[2]);
+    var unit = m[3];
+    if (!nm || !(qty > 0)) return null;
+    return { name: nm, qty: Math.round(qty * 100) / 100, unit: unit };
+  }
+
+  /* ───────── 전체 렌더 ───────── */
   function switchTab(tab, skipStore) {
     if (TABS.indexOf(tab) < 0) tab = 'fridge';
     state.tab = tab;
@@ -1957,15 +2313,13 @@
     if (tab === 'shop') renderShop();
     try { window.scrollTo(0, 0); } catch (e) {}
   }
-
   function renderAll() {
     state.items = loadItems();
     state.cart = loadCart();
     var activeIds = {};
     state.items.forEach(function (it) { if (it.status === 'active') activeIds[it.id] = true; });
-    Array.from(state.selection).forEach(function (id) {
-      if (!activeIds[id]) state.selection.delete(id);
-    });
+    Array.from(state.selection).forEach(function (id) { if (!activeIds[id]) state.selection.delete(id); });
+    Array.from(state.shopSel).forEach(function (id) { if (!findCart(id)) state.shopSel.delete(id); });
     renderErr();
     renderSummary();
     renderPlaceTabs();
@@ -1977,34 +2331,28 @@
     renderShop();
     renderBars();
     if (!document.getElementById('histScrim').hidden) renderHistory();
+    if (!document.getElementById('statsScrim').hidden) renderStats();
+    if (!document.getElementById('recipeScrim').hidden) renderRecipe();
   }
 
-  /* ───────── 이벤트 연결 ───────── */
+  /* ───────── 이벤트 ───────── */
   function bindEvents() {
     document.getElementById('tabbar').addEventListener('click', function (e) {
       var b = e.target.closest ? e.target.closest('.tab') : null;
       if (b) switchTab(b.getAttribute('data-tab'));
     });
-
     document.getElementById('placeTabs').addEventListener('click', function (e) {
       var b = e.target.closest ? e.target.closest('.place-tab') : null;
       if (b) setPlace(b.getAttribute('data-place'));
     });
-
     document.getElementById('summary').addEventListener('click', function (e) {
       var b = e.target.closest ? e.target.closest('.sum-card') : null;
       if (b) toggleExp(b.getAttribute('data-exp'));
     });
-
     document.getElementById('sortSel').addEventListener('change', function (e) { setSort(e.target.value); });
-
     var search = document.getElementById('searchInput');
     search.addEventListener('input', function () { setSearch(search.value); });
-    document.getElementById('searchClear').addEventListener('click', function () {
-      setSearch('');
-      try { search.focus(); } catch (e) {}
-    });
-
+    document.getElementById('searchClear').addEventListener('click', function () { setSearch(''); try { search.focus(); } catch (e) {} });
     document.getElementById('activeFilters').addEventListener('click', function (e) {
       var b = e.target.closest ? e.target.closest('[data-clear]') : null;
       if (!b) return;
@@ -2013,40 +2361,25 @@
       else if (k === 'group') setGroup('all');
       else resetFilters();
     });
-
-    document.getElementById('filterBtn').addEventListener('click', function () {
-      buildFilterOptions();
-      syncFilterOptions();
-      openSheet('filterScrim');
-    });
+    document.getElementById('filterBtn').addEventListener('click', function () { buildFilterOptions(); syncFilterOptions(); openSheet('filterScrim'); });
     document.getElementById('catOpts').addEventListener('click', function (e) {
       var b = e.target.closest ? e.target.closest('.opt-btn') : null;
       if (!b) return;
-      setGroup(b.getAttribute('data-group'));
-      syncFilterOptions();
+      setGroup(b.getAttribute('data-group')); syncFilterOptions();
     });
     document.getElementById('expOpts').addEventListener('click', function (e) {
       var b = e.target.closest ? e.target.closest('.opt-btn') : null;
       if (!b) return;
-      setExp(state.exp === 'none' ? 'own' : 'none');
-      syncFilterOptions();
+      setExp(state.exp === 'none' ? 'own' : 'none'); syncFilterOptions();
     });
-    document.getElementById('filterReset').addEventListener('click', function () {
-      resetFilters();
-      syncFilterOptions();
-    });
+    document.getElementById('filterReset').addEventListener('click', function () { resetFilters(); syncFilterOptions(); });
 
     document.getElementById('bulkBtn').addEventListener('click', function () { setBulk(!state.bulk); });
     document.getElementById('bulkAll').addEventListener('click', function () {
       getFridgeList().forEach(function (it) { state.selection.add(it.id); });
-      renderFridge();
-      renderBars();
+      renderFridge(); renderBars();
     });
-    document.getElementById('bulkClear').addEventListener('click', function () {
-      state.selection.clear();
-      renderFridge();
-      renderBars();
-    });
+    document.getElementById('bulkClear').addEventListener('click', function () { state.selection.clear(); renderFridge(); renderBars(); });
     document.getElementById('bulkUsed').addEventListener('click', function () { bulkStatus(STATUS_USED); });
     document.getElementById('bulkWasted').addEventListener('click', function () { bulkStatus(STATUS_DISCARDED); });
     document.getElementById('bulkRecipe').addEventListener('click', function (e) {
@@ -2059,7 +2392,6 @@
       setBulk(false);
       startPickFlow();
     });
-
     document.getElementById('fridgeList').addEventListener('change', function (e) {
       var cb = e.target && e.target.closest ? e.target.closest('input.pick-cb') : null;
       if (!cb) return;
@@ -2069,13 +2401,12 @@
       if (card) card.classList.toggle('is-sel', cb.checked);
       renderBars();
     });
-
     document.getElementById('historyBtn').addEventListener('click', openHistory);
+    document.getElementById('statsBtn').addEventListener('click', openStats);
     document.getElementById('histTabs').addEventListener('click', function (e) {
       var b = e.target.closest ? e.target.closest('.seg-tab') : null;
       if (!b) return;
-      state.hist = b.getAttribute('data-hist');
-      renderHistory();
+      state.hist = b.getAttribute('data-hist'); renderHistory();
     });
     document.getElementById('histList').addEventListener('click', function (e) {
       var b = e.target.closest ? e.target.closest('[data-act="restore"]') : null;
@@ -2083,7 +2414,6 @@
       setStatus(b.getAttribute('data-id'), 'active');
       renderHistory();
     });
-
     Array.prototype.forEach.call(document.querySelectorAll('.scrim'), function (scrim) {
       scrim.addEventListener('click', function (e) {
         var closer = e.target.closest ? e.target.closest('[data-close]') : null;
@@ -2091,15 +2421,13 @@
         if (e.target === scrim) closeSheet(scrim);
       });
     });
-    document.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape') closeOpenSheets();
-    });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeOpenSheets(); });
 
+    /* 추가 모달 */
     document.getElementById('addBtn').addEventListener('click', openAddSheet);
     document.getElementById('fridgeEmptyAdd').addEventListener('click', openAddSheet);
     document.getElementById('fridgeEmptyReset').addEventListener('click', resetFilters);
     document.getElementById('recEmptyAdd').addEventListener('click', openAddSheet);
-
     document.getElementById('addModeTabs').addEventListener('click', function (e) {
       var b = e.target.closest ? e.target.closest('.mode-tab') : null;
       if (b) setAddMode2(b.getAttribute('data-mode'));
@@ -2110,18 +2438,16 @@
       panel.hidden = !open;
       this.setAttribute('aria-expanded', open ? 'true' : 'false');
     });
-
     var nameEl = document.getElementById('addName');
     nameEl.addEventListener('input', onAddNameInput);
     document.getElementById('addQty').addEventListener('input', function () { addState.qtyTouched = true; });
     document.getElementById('addUnit').addEventListener('input', function () { addState.unitTouched = true; });
     document.getElementById('addBought').addEventListener('change', function () {
-      updateEstRow();
-      updateDateWarn();
+      updateEstRow(); recalcAddExpiry(); updateDateWarn();
     });
     document.getElementById('addExpiry').addEventListener('change', function () {
-      updateAddDday();
-      updateDateWarn();
+      addState.manualExpiry = !!this.value;
+      updateAddDday(); updateDateWarn();
     });
     document.getElementById('estFill').addEventListener('click', function () {
       var name = document.getElementById('addName').value.trim();
@@ -2129,96 +2455,197 @@
       var ent = addState.db || resolveIng(name);
       var bought = document.getElementById('addBought').value || TODAY_ISO;
       document.getElementById('addExpiry').value = estExpiryOf(name, ent, addState.place, bought);
-      updateAddDday();
-      updateDateWarn();
+      addState.manualExpiry = true;
+      updateAddDday(); updateDateWarn();
     });
     ['addPrice'].forEach(function (id) {
       var el = document.getElementById(id);
-      var fmt = function () {
-        var n = parsePrice(el.value);
-        el.value = n ? n.toLocaleString('ko-KR') : '';
-      };
-      el.addEventListener('change', fmt);
-      el.addEventListener('blur', fmt);
+      var fmt = function () { var n = parsePrice(el.value); el.value = n ? n.toLocaleString('ko-KR') : ''; };
+      el.addEventListener('change', fmt); el.addEventListener('blur', fmt);
     });
     document.getElementById('addPlace').addEventListener('click', function (e) {
       var b = e.target.closest ? e.target.closest('button[data-place]') : null;
       if (!b) return;
       addState.place = b.getAttribute('data-place');
       addState.placeTouched = true;
-      updateAddPlaceUI();
-      updateEstRow();
-      updateAddDday();
+      updateAddPlaceUI(); recalcAddExpiry(); updateEstRow(); updateAddDday();
     });
     document.getElementById('addCat').addEventListener('change', function () {
-      addState.cat = this.value;
-      addState.catTouched = true;
-      updateAddCat();
+      addState.cat = this.value; addState.catTouched = true; updateAddCat();
     });
     document.getElementById('addSubmit').addEventListener('click', submitAdd);
-
     document.getElementById('photoFile').addEventListener('change', onPhotoPick);
     document.getElementById('photoSubmit').addEventListener('click', submitPhoto);
     document.getElementById('photoToManual').addEventListener('click', photoToManual);
+    var extBtn = document.getElementById('photoExternalManual');
+    if (extBtn) extBtn.addEventListener('click', function () { setAddMode2('manual'); });
 
+    /* 일부 사용 · 보관 위치 */
     document.getElementById('useMinus').addEventListener('click', function () {
-      var inp = document.getElementById('useQty');
-      inp.value = String(Math.max(1, Math.round(Number(inp.value) - 1)));
-      updateUseHint();
+      var inp = document.getElementById('useQty'); inp.value = String(Math.max(1, Math.round(Number(inp.value) - 1))); updateUseHint();
     });
     document.getElementById('usePlus').addEventListener('click', function () {
-      var it = findItem(useStateId);
-      var qty = it ? itemQty(it) : 1;
-      var inp = document.getElementById('useQty');
-      inp.value = String(Math.min(qty, Math.round(Number(inp.value) + 1)));
-      updateUseHint();
+      var it = findItem(useStateId); var qty = it ? itemQty(it) : 1;
+      var inp = document.getElementById('useQty'); inp.value = String(Math.min(qty, Math.round(Number(inp.value) + 1))); updateUseHint();
     });
     document.getElementById('useQty').addEventListener('input', updateUseHint);
-    document.getElementById('useQty').addEventListener('blur', function () {
-      this.value = String(useAmount());
-      updateUseHint();
-    });
+    document.getElementById('useQty').addEventListener('blur', function () { this.value = String(useAmount()); updateUseHint(); });
     document.getElementById('useSubmit').addEventListener('click', submitUse);
-
     document.getElementById('placePick').addEventListener('click', function (e) {
       var b = e.target.closest ? e.target.closest('.place-opt') : null;
       if (!b) return;
-      placeState.place = b.getAttribute('data-place');
-      updatePlaceUI();
+      placeState.place = b.getAttribute('data-place'); updatePlaceUI();
     });
     document.getElementById('placeSubmit').addEventListener('click', submitPlace);
 
-    document.getElementById('immBanner').addEventListener('click', function () {
-      var food = activeItems().filter(isFoodOf);
-      var hasSoon = food.some(function (it) { return itemState(it) === 'soon'; });
-      state.place = 'all';
-      state.group = 'all';
-      state.exp = hasSoon ? 'soon' : 'over';
-      state.q = '';
-      persist();
-      switchTab('fridge');
-      renderAll();
+    /* 레시피 */
+    document.getElementById('noticeExpired').addEventListener('click', function () {
+      state.place = 'all'; state.group = 'all'; state.q = ''; state.exp = 'over'; persist();
+      switchTab('fridge'); renderAll();
     });
-    document.getElementById('pickClear').addEventListener('click', function () {
-      LS.del('naengteol_selected_ingredients');
-      state.pickLoading = false;
-      clearTimeout(state.pickTimer);
-      renderRec();
-      toast('선택한 재료 레시피를 지웠어요');
+    document.getElementById('noticeSoon').addEventListener('click', function () {
+      state.place = 'all'; state.group = 'all'; state.q = ''; state.exp = 'soon'; persist();
+      switchTab('fridge'); renderAll();
     });
     document.getElementById('refreshRec').addEventListener('click', refreshRecs);
-    document.getElementById('moreRec').addEventListener('click', refreshRecs);
+    document.getElementById('moreRec').addEventListener('click', moreRecs);
+    document.getElementById('recFilters').addEventListener('click', function (e) {
+      var b = e.target.closest ? e.target.closest('.rf') : null;
+      if (!b) return;
+      state.recFilter = b.getAttribute('data-filter');
+      state.recLimit = REC_PAGE;
+      persist();
+      Array.prototype.forEach.call(document.querySelectorAll('#recFilters .rf'), function (x) {
+        var on = x === b;
+        x.classList.toggle('on', on);
+        x.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+      renderRec();
+    });
+    document.getElementById('recList').addEventListener('click', function (e) {
+      var t = e.target.closest ? e.target.closest('[data-act="recipe"]') : null;
+      if (t) openRecipe(t.getAttribute('data-rid'));
+    });
+    document.getElementById('pickList').addEventListener('click', function (e) {
+      var t = e.target.closest ? e.target.closest('[data-act="recipe"]') : null;
+      if (t) openRecipe(t.getAttribute('data-rid'));
+    });
+    document.getElementById('recipeScrim').addEventListener('click', function (e) {
+      var dec = e.target.closest ? e.target.closest('[data-act="serv-dec"]') : null;
+      var inc = e.target.closest ? e.target.closest('[data-act="serv-inc"]') : null;
+      if (dec || inc) {
+        var r = RECIPE_BY_ID[state.recipeId];
+        if (!r) return;
+        state.recipeServings = Math.max(1, Math.min(10, state.recipeServings + (inc ? 1 : -1)));
+        renderRecipe();
+      }
+    });
+    document.getElementById('recipeCook').addEventListener('click', openCook);
+    document.getElementById('recipeCart').addEventListener('click', addMissingToCart);
+    document.getElementById('cookRows').addEventListener('change', function (e) {
+      var rowEl = e.target.closest ? e.target.closest('.cook-row') : null;
+      if (!rowEl) return;
+      var i = Number(rowEl.getAttribute('data-idx'));
+      var row = state.cook.rows[i];
+      if (!row) return;
+      if (e.target.classList.contains('cook-inc')) row.include = e.target.checked;
+      else if (e.target.classList.contains('cook-anyway-cb')) row.usedAnyway = e.target.checked;
+      else if (e.target.classList.contains('cook-sel')) {
+        row.selectedId = e.target.value;
+        var lot = null;
+        for (var k = 0; k < state.cook.subs.length; k++) if (state.cook.subs[k].id === row.selectedId) lot = state.cook.subs[k];
+        if (lot) {
+          var f = unitFactor(itemUnit(lot), row.unit);
+          row.comparable = f !== null;
+          row.qty = f !== null ? round1(Math.min(row.need, itemQty(lot) * f)) : 0;
+        }
+        renderCook();
+        return;
+      }
+      renderCook();
+    });
+    document.getElementById('cookRows').addEventListener('input', function (e) {
+      if (!e.target.classList.contains('cook-q')) return;
+      var rowEl = e.target.closest('.cook-row');
+      var i = Number(rowEl.getAttribute('data-idx'));
+      var row = state.cook.rows[i];
+      if (!row) return;
+      row.qty = Math.max(0, Number(e.target.value) || 0);
+      updateCookHint();
+    });
+    document.getElementById('cookSubmit').addEventListener('click', submitCook);
 
+    /* 장보기 */
     document.getElementById('addCartBtn').addEventListener('click', openCartSheet);
     document.getElementById('cartEmptyAdd').addEventListener('click', openCartSheet);
     document.getElementById('cartSubmit').addEventListener('click', submitCart);
-    document.getElementById('cartList').addEventListener('change', onCartChange);
+    document.getElementById('cartList').addEventListener('change', function (e) {
+      if (e.target.classList.contains('cart-cb')) { onCartChange(e); return; }
+      if (e.target.classList.contains('cart-pick-cb')) {
+        var id = e.target.getAttribute('data-id');
+        if (e.target.checked) state.shopSel.add(id); else state.shopSel.delete(id);
+        renderBars();
+      }
+    });
+    document.getElementById('cartList').addEventListener('click', function (e) {
+      var b = e.target.closest ? e.target.closest('[data-act]') : null;
+      if (!b) return;
+      var id = b.getAttribute('data-id');
+      var act = b.getAttribute('data-act');
+      if (act === 'cart-edit') openCartEdit(id);
+      else if (act === 'cart-del') deleteCart(id);
+      else if (act === 'cart-reg') openRegister([id]);
+    });
+    document.getElementById('shopSum').addEventListener('click', function (e) {
+      var b = e.target.closest ? e.target.closest('.sum-card') : null;
+      if (b) setShopFilter(b.getAttribute('data-shop'));
+    });
+    document.getElementById('cartBulkBtn').addEventListener('click', function () {
+      state.shopBulk = !state.shopBulk;
+      if (!state.shopBulk) state.shopSel.clear();
+      renderShop(); renderBars();
+    });
+    document.getElementById('cartBulkClear').addEventListener('click', function () { state.shopSel.clear(); renderShop(); renderBars(); });
+    document.getElementById('cartBulkRegister').addEventListener('click', function () {
+      var ids = Array.from(state.shopSel);
+      if (!ids.length) { toast('등록할 항목을 선택해 주세요'); return; }
+      openRegister(ids);
+    });
+    document.getElementById('ceSubmit').addEventListener('click', submitCartEdit);
+    document.getElementById('ceDelete').addEventListener('click', function () {
+      var id = state.cartEditId;
+      closeSheet('cartEditScrim');
+      if (id) deleteCart(id);
+    });
+    document.getElementById('regSubmit').addEventListener('click', submitRegister);
     document.getElementById('shopLink').addEventListener('click', saveOrderRequest);
 
-    document.getElementById('stepsCook').addEventListener('click', function () {
-      if (stepsRecipeId) cookRecipe(stepsRecipeId);
+    /* 통계 · 데이터 관리 */
+    document.getElementById('statsTabs').addEventListener('click', function (e) {
+      var b = e.target.closest ? e.target.closest('.seg-tab') : null;
+      if (!b) return;
+      state.statsPeriod = b.getAttribute('data-period');
+      renderStats();
+    });
+    document.getElementById('exportBtn').addEventListener('click', exportData);
+    document.getElementById('importBtn').addEventListener('click', function () { document.getElementById('importFile').click(); });
+    document.getElementById('importFile').addEventListener('change', function (e) {
+      var f = e.target.files && e.target.files[0];
+      if (f) importData(f);
     });
 
+    /* 선택 재료 레시피 */
+    document.getElementById('pickClear').addEventListener('click', function () {
+      LS.del('naengteol_selected_ingredients');
+      state.pickLoading = false;
+      renderRec();
+      toast('선택한 재료 레시피를 지웠어요');
+    });
+    document.getElementById('pickAskLink').addEventListener('click', function (e) {
+      if (EXTERNAL_WEB) { e.preventDefault(); toast('피클 앱 안에서만 동작해요'); }
+    });
+
+    /* 일반 data-act */
     document.addEventListener('click', function (e) {
       var t = e.target.closest ? e.target.closest('[data-act]') : null;
       if (!t) return;
@@ -2230,22 +2657,32 @@
       else if (act === 'menu-place') { closeSheet('menuScrim'); openPlaceSheet(state.menuId); }
       else if (act === 'menu-waste') { closeSheet('menuScrim'); setStatus(state.menuId, STATUS_DISCARDED); }
       else if (act === 'restore') setStatus(t.getAttribute('data-id'), 'active');
-      else if (act === 'steps') openSteps(t.getAttribute('data-rid'));
-      else if (act === 'cook') cookRecipe(t.getAttribute('data-rid'));
-      else if (act === 'cart-del') deleteCart(t.getAttribute('data-id'));
     });
+
+    /* 외부 브라우저에서는 prompt: 링크 대신 안내 */
+    document.addEventListener('click', function (e) {
+      var a = e.target.closest ? e.target.closest('a[href^="prompt:"]') : null;
+      if (!a || !EXTERNAL_WEB) return;
+      e.preventDefault();
+      if (a.id === 'photoAutoLink') {
+        showExternalNotice();
+        toast('피클 앱 안에서만 사진 자동 인식이 동작해요');
+      } else {
+        toast('이 기능은 피클 앱 안에서만 동작해요');
+      }
+    }, true);
 
     document.addEventListener('visibilitychange', function () {
       if (document.hidden) return;
       var now = kstToday();
-      if (now !== TODAY_ISO) {
-        TODAY_ISO = now;
-        TODAY_YEAR = +now.slice(0, 4);
-        renderAll();
-      }
+      if (now !== TODAY_ISO) { TODAY_ISO = now; TODAY_YEAR = +now.slice(0, 4); renderAll(); }
     });
   }
 
+  function startPickFlow() {
+    switchTab('rec');
+    renderRec();
+  }
   function buildDatalist() {
     var dl = document.getElementById('ingList');
     if (!dl) return;
@@ -2258,17 +2695,18 @@
     loadUiState();
     seedIfNeeded();
     migrateData();
+    migrateUnits();
     buildDatalist();
     buildCategorySelect();
     bindEvents();
     buildFilterOptions();
+    document.body.classList.toggle('external-web', EXTERNAL_WEB);
     renderAll();
     switchTab(state.tab, true);
+    /* QA·디버그용 (화면에는 영향 없음) */
+    window.__naengteol = { expiryState: expiryState, daysBetween: daysBetween, recipeCount: RECIPES.length };
   }
 
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', init);
-  } else {
-    init();
-  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
 })();
