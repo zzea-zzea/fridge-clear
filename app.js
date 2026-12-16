@@ -386,10 +386,14 @@
     return '<img class="' + cls + '" src="' + src + '" alt="" loading="lazy" decoding="async" draggable="false">';
   }
   function artOf(it) {
-    var ent = entOf(it);
-    var exact = {'두부':'tofu','계란':'egg','달걀':'egg','대파':'green','양파':'root','토마토':'veg','우유':'dairy','배추김치':'kimchi'};
-    var art = ent && Object.hasOwn(exact,ent.key) ? exact[ent.key] : null;
-    return art ? ART[art] : 'images/ingredient-placeholder.svg';
+    var ent=entOf(it), ingredient=ent ? ent.key : '', name=String(it.name || '');
+    if (/떡\s*갈비/.test(name)) return 'images/ing-tteokgalbi.jpg';
+    if (/백\s*조기|보구치/.test(name)) return 'images/ing-white-croaker.jpg';
+    if (/참\s*조기|^조기(?=\s|[0-9]|$)/.test(name)) return 'images/ing-croaker.jpg';
+    if (/쇠고기|소고기|한우|우육/.test(name+' '+ingredient) && !/소시지|육포|분말|다시다|라면|과자|캔|카레|스프|수프|국밥/.test(name))
+      return 'images/ing-beef.jpg';
+    var exact={'두부':'tofu','계란':'egg','달걀':'egg','대파':'green','양파':'root','토마토':'veg','우유':'dairy','배추김치':'kimchi'};
+    return Object.hasOwn(exact,ingredient) ? ART[exact[ingredient]] : 'images/ingredient-placeholder.svg';
   }
 
   /* ───────── 화면 상태 ───────── */
@@ -704,35 +708,27 @@
     return arr;
   }
   function cardHTML(it) {
-    var info = expiryState(it);
-    var checked = state.selection.has(it.id);
-    var ing = ingNameOf(it);
-    var metaBits = [];
-    if (ing && ing !== it.name && String(it.name).indexOf(ing) < 0) metaBits.push(ing);
-    metaBits.push(itemQty(it) + itemUnit(it));
-    var dateBits = ['구매 ' + fmtMD(it.boughtAt || '')];
-    if (info.status === 'none' || info.status === 'invalid') {
-      dateBits.push('기한 ' + (info.status === 'invalid' ? '날짜 확인' : '미등록'));
-      if (prefs.showEst !== false && parseISO(it.estimatedExpiresAt)) dateBits.push('예상 ~' + fmtMD(it.estimatedExpiresAt));
-    } else {
-      dateBits.push('기한 ' + fmtMD(it.expiresAt));
-    }
-    return '<article class="card' + (checked ? ' is-sel' : '') + '" data-id="' + esc(it.id) + '" data-state="' + info.status + '">'
-      + '<div class="swipe-bg" aria-hidden="true"><span class="swipe-used">사용 완료 →</span><span class="swipe-waste">← 폐기</span></div><div class="swipe-face"><div class="card-main">'
-      + '<label class="ck"><input type="checkbox" class="pick-cb" data-id="' + esc(it.id) + '"' + (checked ? ' checked' : '') + ' aria-label="' + esc(it.name) + ' 선택"><span class="ck-box">' + SVG_CHECK + '</span></label>'
-      + '<div class="thumb" aria-hidden="true">' + photoTag(artOf(it), 'thumb-img') + '</div>'
-      + '<div class="card-body">'
-      + '<div class="card-top"><h3 class="card-name">' + esc(it.name) + '</h3>'
-      + '<button class="card-more" type="button" data-act="menu" data-id="' + esc(it.id) + '" aria-label="' + esc(it.name) + ' 관리 메뉴" aria-haspopup="dialog">' + SVG_DOTS + '</button></div>'
-      + '<p class="card-meta">' + esc(metaBits.join(' · ')) + '</p>'
-      + '<div class="card-tags">'
-      + '<span class="tag tag-place" data-place="' + esc(it.place) + '">' + (PLACE[it.place] || PLACE.fridge) + '</span>'
-      + (isFoodOf(it) ? '' : '<span class="tag tag-nonfood">' + (it.origin === 'photo-ai' && it.isFood === null ? '식재료 여부 미확인' : '비식재료') + '</span>')
-      + '<span class="tag tag-state ' + expiryClass(it) + '">' + expiryLabel(it) + '</span>'
-      + '</div>'
-      + '<p class="card-dates">' + esc(dateBits.join(' · ')) + '</p>'
-      + (it.memo ? '<p class="card-memo">' + esc(it.memo) + '</p>' : '')
-      + '</div></div>' + rowControls(it) + '</div></article>';
+    var info=expiryState(it), checked=state.selection.has(it.id);
+    var bought=parseISO(it.boughtAt) ? '구매 '+fmtMD(it.boughtAt) : '';
+    var actual=info.status === 'none' ? '기한 미등록' : info.status === 'invalid' ? '기한 확인 필요' : '기한 '+fmtMD(it.expiresAt);
+    var dateBits=[bought,actual].filter(Boolean);
+    if (info.status==='none' && prefs.showEst!==false && parseISO(it.estimatedExpiresAt)) dateBits.push('예상 ~'+fmtMD(it.estimatedExpiresAt));
+    var category=isFoodOf(it) ? (GROUP_LABEL[categoryOf(it)] || '기타') : (it.origin==='photo-ai' && it.isFood===null ? '분류 미확인' : '비식재료');
+    return '<article class="card'+(checked?' is-sel':'')+'" data-id="'+esc(it.id)+'" data-state="'+info.status+'">'
+      + '<div class="swipe-bg" aria-hidden="true"><span class="swipe-used">사용 완료 →</span><span class="swipe-waste">← 폐기</span></div>'
+      + '<div class="swipe-face inventory-card">'
+      + '<div class="thumb" aria-hidden="true">'+photoTag(artOf(it),'thumb-img')+'</div>'
+      + '<label class="ck"><input type="checkbox" class="pick-cb" data-id="'+esc(it.id)+'"'+(checked?' checked':'')+' aria-label="'+esc(it.name)+' 선택"><span class="ck-box">'+SVG_CHECK+'</span></label>'
+      + '<h3 class="card-name" title="'+esc(it.name)+'">'+esc(it.name)+'</h3>'
+      + '<button class="card-more" type="button" data-act="menu" data-id="'+esc(it.id)+'" aria-label="'+esc(it.name)+' 관리 메뉴" aria-haspopup="dialog">'+SVG_DOTS+'</button>'
+      + '<p class="card-meta">'+esc(fmtQty(itemQty(it),itemUnit(it)))+'</p>'
+      + '<div class="card-tags"><span class="tag tag-place" data-place="'+esc(it.place)+'">'+(PLACE[it.place] || PLACE.fridge)+'</span>'
+      + '<span class="tag tag-cat">'+esc(category)+'</span></div>'
+      + '<span class="tag tag-state '+expiryClass(it)+'">'+expiryLabel(it)+'</span>'
+      + '<p class="card-dates">'+esc(dateBits.join(' · '))+'</p>'
+      + rowControls(it)
+      + (it.memo ? '<p class="card-memo">'+esc(it.memo)+'</p>' : '')
+      + '</div></article>';
   }
   var EMPTY_COPY = {
     all: { title: '냉장고가 비어 있어요', desc: '재료를 추가하면 임박 재료와 오늘의 추천을 챙겨 드려요.' },

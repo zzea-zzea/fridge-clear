@@ -31,3 +31,10 @@
 | `dish-galbi.jpg` | Korean.food-Galbi-03.jpg | ayustety (a flickr user) | CC BY-SA 2.0 | https://commons.wikimedia.org/wiki/File:Korean.food-Galbi-03.jpg |
 | `dish-grill.jpg` | Korean_grilled_mackerel-Godeungeo_gui-01.jpg | SEEMS to be at Flickr | CC BY-SA 3.0 | https://commons.wikimedia.org/wiki/File:Korean_grilled_mackerel-Godeungeo_gui-01.jpg |
 | `dish-stirfry.jpg` | Polish_Korean_Cuisine_and_Culture_Exchanges_Gradmother’s_Recipes_05.jpg | korea.net | CC BY-SA 2.0 | https://commons.wikimedia.org/wiki/File:Polish_Korean_Cuisine_and_Culture_Exchanges_Gradmother%E2%80%99s_Recipes_05.jpg |
+
+### 재고 카드 식재료 참고 사진
+제품 패키지 사진이 아니라 매칭되는 식재료의 참고 사진입니다.
+- `ing-tteokgalbi.jpg`: [Tteok-galbi.jpg](https://commons.wikimedia.org/wiki/File:Tteok-galbi.jpg) · ArgentumFerrum · [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) · 정사각형 자르기 및 축소.
+- `ing-white-croaker.jpg`: [Silver Croaker (Pennahia argentata).jpg](https://commons.wikimedia.org/wiki/File:Silver_Croaker_(Pennahia_argentata).jpg) · Sannidhishetty · [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) · 축소 및 여백 추가.
+- `ing-croaker.jpg`: [Larimichthys polyactis.jpg](https://commons.wikimedia.org/wiki/File:Larimichthys_polyactis.jpg) · 국립국어원 · [CC BY-SA 2.0 KR](https://creativecommons.org/licenses/by-sa/2.0/kr/) · 축소 및 여백 추가, 동일 라이선스 적용.
+- `ing-beef.jpg`: [Diced meat.JPG](https://commons.wikimedia.org/wiki/File:Diced_meat.JPG) · Sakartvelo · [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) · 정사각형 자르기 및 축소, 동일 라이선스 적용.
