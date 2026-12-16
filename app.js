@@ -529,6 +529,8 @@
       if (o.unit && o.unit !== '개') return;
       var p = splitName(o.name);
       if (!p || p.unit === '개') return;
+      /* 수량은 건드리지 않으므로 낱개로 세는 단위만 보정한다 (g·mL 로 바꾸면 1g 처럼 어긋남) */
+      if (COUNT_UNITS.indexOf(p.unit) < 0) return;
       o.unit = p.unit;
       o.updatedAt = o.updatedAt || Date.now();
       LS.set(k, JSON.stringify(o));
