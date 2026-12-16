@@ -106,7 +106,7 @@ html[data-wide] #fridgeList .card{display:block}
   min-width:0;min-height:48px;border-radius:15px;justify-content:center;gap:3px;
   font-size:10.5px;line-height:1.15;color:var(--c-text-2);white-space:nowrap;
 }
-#tabbar .tab.on{background:var(--c-primary-soft);color:var(--c-own-fg);font-weight:700}
+#tabbar .tab.on{color:var(--c-own-fg);font-weight:750}
 #tabbar .tab svg{width:21px;height:21px;flex-shrink:0}
 #tabbar .quick-add{
   width:49px;height:49px;justify-self:center;display:grid;place-items:center;
@@ -157,12 +157,14 @@ html[data-wide] #fridgeList .card{display:block}
 #tabbar{
   width:min(442px,calc(100% - 32px));width:min(442px,calc(100% - 32px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px)));
   bottom:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));
-  min-height:64px;padding:6px 8px;border-radius:25px;overflow:visible;
-  grid-template-columns:repeat(2,minmax(0,1fr)) 62px repeat(2,minmax(0,1fr));
+  --tab-center:62px;--tab-pad:8px;--tab-gap:2px;
+  min-height:64px;padding:6px var(--tab-pad);border-radius:25px;overflow:visible;
+  grid-template-columns:repeat(2,minmax(0,1fr)) var(--tab-center) repeat(2,minmax(0,1fr));
+  gap:var(--tab-gap);isolation:isolate;
   border:1px solid var(--c-line);box-shadow:0 8px 24px var(--c-scrim),0 1px 4px var(--c-line);
 }
 #tabbar .quick-add{
-  position:relative;align-self:stretch;width:62px;height:auto;min-height:50px;
+  position:relative;align-self:stretch;width:var(--tab-center);height:auto;min-height:50px;z-index:2;
   display:flex;align-items:center;justify-content:flex-end;flex-direction:column;padding:0 0 1px;
   border-radius:13px;background:none;color:var(--c-own-fg);overflow:visible;
 }
@@ -173,3 +175,28 @@ html[data-wide] #fridgeList .card{display:block}
 }
 #tabbar .quick-add-label{font-size:10.5px;font-weight:750;line-height:1.2;white-space:nowrap}
 #tabbar .quick-add:focus-visible .quick-add-circle{outline:2px solid var(--c-own-fg);outline-offset:1px}
+
+/* A single selection pill slides between the four destination tabs. */
+#tabbar .tab-pill{
+  --pill-index:0;--pill-center-offset:0px;
+  position:absolute;left:var(--tab-pad);top:50%;z-index:0;pointer-events:none;
+  width:calc((100% - 2 * var(--tab-pad) - 4 * var(--tab-gap) - var(--tab-center)) / 4);
+  height:48px;border-radius:18px;background:var(--c-primary-soft);
+  transform:translate3d(calc(var(--pill-index) * (100% + var(--tab-gap)) + var(--pill-center-offset)),-50%,0);
+  transition:transform .28s cubic-bezier(.22,.72,.20,1);
+}
+#tabbar[data-current="rec"] .tab-pill{--pill-index:1}
+#tabbar[data-current="shop"] .tab-pill{--pill-index:2;--pill-center-offset:calc(var(--tab-center) + var(--tab-gap))}
+#tabbar[data-current="settings"] .tab-pill{--pill-index:3;--pill-center-offset:calc(var(--tab-center) + var(--tab-gap))}
+#tabbar .tab{position:relative;z-index:1;transition:color .18s ease}
+@media(prefers-reduced-motion:reduce){
+  #tabbar .tab-pill,#tabbar .tab{transition:none}
+}
+
+/* Top-level views start with their content, not an app bar. */
+#main>.view{padding-top:calc(14px + env(safe-area-inset-top,0px))}
+.rec-toolbar-controls{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.rec-toolbar-controls #refreshRec{min-height:36px;margin-inline-start:auto}
+#view-shop .list-meta #addCartBtn{min-height:36px}
+.setting-detail-title{font-size:var(--fs-title);line-height:1.25;margin:0 0 12px}
+#settingsTitle.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}

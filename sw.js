@@ -1,6 +1,6 @@
 'use strict';
-const CACHE = 'fridge-clear-shell-v2-5';
-const SHELL = ['./','./index.html','./app.js?v=use-5','./data.js','./style.css','./v2.css?v=use-5','./manifest.webmanifest','./images/app-icon.svg','./images/ingredient-placeholder.svg'];
+const CACHE = 'fridge-clear-shell-v2-6';
+const SHELL = ['./','./index.html','./app.js?v=nav-6','./data.js','./style.css','./v2.css?v=nav-6','./manifest.webmanifest','./images/app-icon.svg','./images/ingredient-placeholder.svg'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(keys =>
   Promise.all(keys.filter(k => k.startsWith('fridge-clear-shell-') && k !== CACHE).map(k => caches.delete(k)))

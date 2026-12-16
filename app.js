@@ -2383,7 +2383,10 @@
     return '<p>계정 인증을 연결하지 않았어요. 로그인·로그아웃 또는 기기 관리는 사용할 수 없어요.</p>';
   }
   function renderSettings() {
-    document.getElementById('settingsTitle').textContent = settingsPage || '설정';
+    var title = document.getElementById('settingsTitle');
+    title.textContent = settingsPage || '설정';
+    title.classList.toggle('sr-only', !settingsPage);
+    title.classList.toggle('setting-detail-title', !!settingsPage);
     document.getElementById('settingsBody').innerHTML = settingsPage ?
       '<button type="button" class="btn btn-ghost settings-back" data-setting="' + esc(vendors.includes(settingsPage) ? '외부 서비스 연동' : '') + '">← ' + (vendors.includes(settingsPage) ? '외부 서비스 연동' : '설정') + '</button><section class="setting-detail">' + settingsDetail(settingsPage) + '</section>' :
       '<div class="setting-profile"><b>' + esc(prefs.name || '내 냉털앱') + '</b><span>이 브라우저에 저장</span></div>' +
@@ -2529,6 +2532,7 @@
   function switchTab(tab, skipStore) {
     if (TABS.indexOf(tab) < 0) tab = 'fridge';
     state.tab = tab;
+    document.getElementById('tabbar').dataset.current = tab;
     if (!skipStore) SS.set('naengteol_tab', tab);
     TABS.forEach(function (t) {
       var v = document.getElementById('view-' + t);

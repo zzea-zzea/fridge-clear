@@ -46,6 +46,12 @@ test('existing app exposes four tabs, editable batch, inventory actions; unknown
   assert.equal([...nav.matchAll(/data-tab="(fridge|rec|shop|settings)"|id="(addBtn)"/g)].map(m=>m[1]||m[2]).join(','),'fridge,rec,addBtn,shop,settings');
   assert.equal([...html.matchAll(/id="addBtn"/g)].length,1);
   assert.ok(nav.includes('aria-haspopup="dialog"'));
+  assert.equal([...nav.matchAll(/class="tab-pill"/g)].length,1);
+  assert.match(nav,/data-current="fridge"/);
+  assert.doesNotMatch(html, /class="page-head"/);
+  assert.match(html,/id="refreshRec"/);
+  assert.match(html,/id="addCartBtn"/);
+  assert.match(html,/id="placeTabs"/);
   assert.ok(!html.includes('photoAutoLink') && html.includes('photoCamera') && html.includes('photoExtra'));
   const ls = new Map();
   const canvas = { window:{}, document:{readyState:'loading',addEventListener(){}}, location:{protocol:'http:',hostname:'localhost'},
